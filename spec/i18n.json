@@ -11,6 +11,7 @@
   "placeholder":"{name}",
   "keyParity":true,
   "placeholderParity":true,
+  "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Reserve em dashes for empty-value symbols.",
   "allowEmpty":false,
   "dateTime":{"formatter":"Intl.DateTimeFormat","dateStyle":"medium","timeStyle":"medium"}
 }
