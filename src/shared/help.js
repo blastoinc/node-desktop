@@ -14,7 +14,7 @@ async function ask(question,language,client,token) {
         const cited = docs.filter(d=>ids.includes(d.id))
         return {answer:result.answer,citations:cited.length ? cited : context_docs}
       }
-    } catch { /* Older deployments have no help route. */ }
+    } catch (err) { if (err.code === "LICENSE_SUSPENDED") throw err /* Older deployments have no help route. */ }
   }
   const terms = new Set(words(question))
   const score = line => words(line).filter(w=>terms.has(w)).length

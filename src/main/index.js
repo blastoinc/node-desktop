@@ -13,7 +13,51 @@ const menu = require('./menu')
 const tray = require('./tray')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
 const page = pathToFileURL(path.join(__dirname,'../renderer/index.html')).href
+const stack = require('./local-stack')
+const stackDir = path.join(app.getPath('userData'),'local-stack')
+const coreFor = base => new CoreClient(base,stack.localRequest.bind(null,stackDir))
 const auth = new Auth()
+function start(client,p,token) {
+  const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
+    runtime.stop()
+    runtime.status = 'error'
+    runtime.log('stackFailed','error')
+  }) : undefined
+  return runtime.start(client,p,token,executor)
+}
+async function installStack(value) {
+  const c = stack.config(value)
+  const existing = store.data.profiles.worker
+  if (c.worker && (!existing.localMode || existing.core !== c.core) && (store.data.sealed.worker || store.memory.worker))
+    throw Error('disconnectFirst')
+  if (store.current.localMode) runtime.stop()
+  const {client,token} = await stack.install(stackDir,c,async fingerprint=>{
+    const t = catalogs[store.data.language]
+    const answer = await dialog.showMessageBox(win,{type:'warning',message:t.trustCA,detail:fingerprint,
+      buttons:[t.trustCA,t.cancelTrust],defaultId:1,cancelId:1})
+    return answer.response===0
+  })
+  await shell.openExternal(c.core)
+  if (!c.worker) {
+    if (existing.localMode) {
+      delete existing.localMode
+      store.save()
+    }
+    return
+  }
+  const workspace = path.join(stackDir,'workspace')
+  require('node:fs').mkdirSync(workspace,{recursive:true,mode:0o700})
+  const p = {...existing,core:c.core,workspace,localMode:c.mode,
+    providers:['claude','codex','gemini','xai','openai','anthropic',...Object.keys(stack.keys(process.env)).map(k=>k.slice(0,-8).toLowerCase())]}
+  p.providers = [...new Set(p.providers)]
+  await client.register(token,p)
+  auth.pending = null
+  runtime.stop()
+  store.select('worker')
+  store.update(p,token)
+  publish('dashboard')
+  await start(client,p,token)
+}
 let win,store,quitting,busy
 const runtime = new Runtime(()=>publish())
 const send = data => win?.webContents.send('node:event',data)
@@ -21,7 +65,8 @@ const send = data => win?.webContents.send('node:event',data)
 function state() {
   const {language,theme,auto,installed} = store.data
   const {status,metrics,last,logs} = runtime
-  return {language,theme,auto,installed,status,metrics,last,logs,profile:store.current,
+  return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
+    locked:!!runtime.billing,canRenew:!!runtime.billing?.renewUrl,language,theme,auto,installed,status,metrics,last,logs,profile:store.current,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
 }
 function publish(view,notice) {
@@ -47,14 +92,15 @@ function validate(input) {
   const p = {role,node_id,core,max_concurrency,labels}
   if (role === 'worker') {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
-    return {...p,workspace,providers}
+    if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')
+    return {...p,workspace,providers,localMode:store.current.localMode}
   }
   if (!Object.hasOwn(defaults,backend)) throw Error('invalid')
   return {...p,backend,endpoint:normalizeUrl(input.endpoint,true)}
 }
 async function register(p,credential,kind) {
   auth.pending = null
-  const client = new CoreClient(p.core)
+  const client = coreFor(p.core)
   if (store.token() && kind !== 'save') throw Error('disconnectFirst')
   if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
   const token = kind === 'save' ? store.token() :
@@ -62,14 +108,29 @@ async function register(p,credential,kind) {
   const resume = runtime.status !== 'stopped'
   if (token) await client.register(token,{...p,...await sample(p)})
   store.update(p,token)
-  if (resume && token) runtime.start(client,p,token)
+  if (resume && token) start(client,p,token)
   publish(kind === 'save' ? 'settings':'finish','saved')
 }
 async function execute(action,value) {
   const p = store.current
   const token = store.token()
-  const client = new CoreClient(p.core)
+  const client = coreFor(p.core)
   switch (action) {
+    case 'stack': return installStack(value)
+    case 'renew':
+      if (!runtime.billing?.renewUrl) throw Error('invalid')
+      return shell.openExternal(runtime.billing.renewUrl)
+    case 'recheck': {
+      const locked = runtime.billing
+      if (!locked) return
+      if (locked.base === p.core && token) return start(client,p,token)
+      await coreFor(locked.base).discover()
+      if (runtime.billing === locked) {
+        runtime.billing = null
+        runtime.stop()
+      }
+      return
+    }
     case 'theme':
       store.data.theme = store.data.theme === 'light' ? 'dark':'light'
       break
@@ -97,7 +158,7 @@ async function execute(action,value) {
     case 'restart':
       if (!token) throw Error('needsToken')
       if (action === 'restart') runtime.stop()
-      runtime.start(client,p,token)
+      start(client,p,token)
       return
     case 'stop': runtime.stop(); return
     case 'revoke':
@@ -107,7 +168,7 @@ async function execute(action,value) {
       auth.pending = null
       runtime.stop()
       runtime.metrics = runtime.last = undefined
-      store.update({...p,node_id:'node-'+require('node:crypto').randomUUID()},null)
+      store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
       publish('setup')
       return
     case 'install':
@@ -123,16 +184,24 @@ async function execute(action,value) {
   publish(undefined,'saved')
 }
 async function command(action,value) {
+  try {
+    return await dispatch(action,value)
+  } catch (err) {
+    if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
+    throw err
+  }
+}
+async function dispatch(action,value) {
   switch (action) {
     case 'state': return state()
     case 'folder': return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]
-    case 'test': await new CoreClient(value).discover(); return true
+    case 'test': await coreFor(value).discover(); return true
     case 'detect': return detect()
     case 'probe': return probe(value.backend,value.endpoint)
     case 'search': return search(guides[store.data.language],value)
     case 'ask': {
       const token = store.token()
-      const core = runtime.status === 'connected' && token ? new CoreClient(store.current.core) : null
+      const core = runtime.status === 'connected' && token ? coreFor(store.current.core) : null
       return ask(value.slice(0,1000),store.data.language,core,token)
     }
   }
@@ -169,15 +238,22 @@ async function ready() {
   menu(catalogs[store.data.language],open)
   await win.loadURL(page)
   publish()
-  if (background && store.token()) await command('start')
+  if (process.argv.includes('--local-stack')) {
+    await command('stack',{}).catch(()=>publish(undefined,'stackFailed'))
+  } else if (background && store.token()) await command('start')
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('before-quit',()=>{ quitting = true })
+  app.on('before-quit',()=>{ quitting = true; runtime.stop() })
   app.on('activate',()=>open())
   app.on('open-url',(event,url)=>{event.preventDefault(); receive(url)})
   app.on('second-instance',(_,args)=>{
     if (args.includes('--background')) return
+    if (args.includes('--local-stack') && win) {
+      open()
+      command('stack',{}).catch(()=>publish(undefined,'stackFailed'))
+      return
+    }
     open()
     receive(args.find(arg=>arg.startsWith('blasto-node:')))
   })

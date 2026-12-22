@@ -52,3 +52,7 @@ article p{color:var(--ink)}
  nav{display:flex}nav button{text-align:center;margin:0;padding:8px}
  main{margin:0;padding:12px 22px}
 }
+#localStack{margin-bottom:20px;padding:14px;border:var(--border);border-radius:10px}
+#localStack summary{cursor:pointer;font-weight:600}
+#localStack label{display:block;margin:12px 0}
+#billing{border:2px solid var(--accent)}

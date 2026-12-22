@@ -13,6 +13,13 @@
     "routes":["/api/auth/me","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask"],
     "compatibility":"Accept additive responses and tolerate missing optional routes."
   },
+  "localStack":{
+    "entryPoints":["stack","--local-stack"],
+    "origins":["http://localhost","https://core.localhost"],
+    "worker":{"default":true,"modes":["host","docker"],"optOut":"BLASTO_ENABLE_LOCAL_WORKER=false"},
+    "authorization":{"heartbeatField":"worker_grant","algorithm":"Ed25519","aud":"blasto-worker","claims":["node_id","status","exp"]},
+    "billing":{"http":402,"code":"LICENSE_SUSPENDED","status":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
+  },
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],
   "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
   "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},

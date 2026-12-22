@@ -24,14 +24,14 @@ function handle(fn) {
 }
 function click(id,fn) { $(id).onclick = handle(fn) }
 function date(time) {
-  return time ? new Intl.DateTimeFormat(data.language,{dateStyle:'medium',timeStyle:'medium'}).format(time) : '—'
+  return time ? new Intl.DateTimeFormat(data.language,{dateStyle:'medium',timeStyle:'medium'}).format(time) : '-'
 }
 function fill() {
   const p = data.profile
   for (const key of ['workspace','backend','endpoint','core','labels','providers']) $(key).value = p[key] ?? ''
   $('concurrency').value = p.max_concurrency
   $('auto').checked = data.auto
-  $('found').textContent = '—'
+  $('found').textContent = '-'
   $('admin').value = $('token').value = ''
 }
 function profile() {
@@ -78,7 +78,7 @@ function live() {
   if (ai) values.push([t.requests,m?.active_requests])
   $('metrics').replaceChildren(...values.map(([key,value])=>{
     const card = document.createElement('div')
-    card.append(element('small',key),element('span',value ?? '—'))
+    card.append(element('small',key),element('span',value ?? '-'))
     return card
   }))
   const filter = $('filter').value
@@ -93,6 +93,14 @@ function navigate(page,number=1) {
   if (view==='docs') handle(()=>read())()
 }
 function update({data:next,view:page,notice:key}) {
+  if (!data) {
+    $("tls").checked = next.stack.tls
+    $("enableWorker").checked = next.stack.worker
+    $("enableWorker").disabled = !next.stack.worker
+    $("workerMode").value = next.stack.mode
+  }
+  $("billing").hidden = !next.locked
+  $("renew").hidden = !next.canRenew
   const locale = next.language!==data?.language
   const changed = next.profile.node_id!==data?.profile.node_id
   data = next
@@ -126,7 +134,7 @@ click('folder',async()=>{ $('workspace').value = await call('folder') || $('work
 $('backend').onchange = ()=>{
   const port = {ollama:11434,vllm:8000,llamacpp:8080}[$('backend').value]
   $('endpoint').value = port ? 'http://127.0.0.1:'+port : ''
-  $('found').textContent = '—'
+  $('found').textContent = '-'
 }
 for (const id of ['detect','probe']) click(id,async()=>{
   $('found').textContent = t.waiting
@@ -221,3 +229,12 @@ document.querySelector('form').onsubmit = handle(async event=>{
 })
 api.subscribe(update)
 call('state').then(data=>update({data}))
+click('renew',()=>call('renew'))
+click('recheck',()=>call('recheck'))
+click('launchStack',async()=>{
+  $('launchStack').disabled = true
+  try {
+    await call('stack',{tls:$('tls').checked,worker:$('enableWorker').checked,mode:$('workerMode').value})
+    notice(t.stackReady)
+  } finally { $('launchStack').disabled = false }
+})
