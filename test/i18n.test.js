@@ -1,8 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
 const en = require('../src/shared/locales/en.json')
 const es = require('../src/shared/locales/es.json')
 const {guides} = require('../src/shared/help')
+const html = fs.readFileSync('src/renderer/index.html','utf8')
 const placeholders = s => (s.match(/\{\w+\}/g)||[]).sort()
 test('catalogs match, including repeated substitutions',()=>{
   assert.deepEqual(Object.keys(en).sort(),Object.keys(es).sort())
@@ -10,7 +12,6 @@ test('catalogs match, including repeated substitutions',()=>{
     assert.ok(en[key].trim() && es[key].trim(),key)
     assert.deepEqual(placeholders(en[key]),placeholders(es[key]),key)
   }
-  const html = require('node:fs').readFileSync('src/renderer/index.html','utf8')
   for (const [,key] of html.matchAll(/data-t="([^"]+)"/g)) assert.ok(en[key],key)
 })
 test('six translated guides with identical IDs',()=>{
@@ -19,4 +20,52 @@ test('six translated guides with identical IDs',()=>{
   for (const docs of Object.values(guides)) for (const doc of docs) {
     assert.ok(doc.title && doc.body.length>400)
   }
+})
+
+const wordStart = String.raw`(?<![\p{L}\p{N}_])`
+const wordEnd = String.raw`(?![\p{L}\p{N}_])`
+const informal = [
+  'tú|tu|tus|ti|contigo|tuy[oa]s?|te|puedes|quieres|tienes|decides|necesitas|debes|sabes|haces',
+  'eliges|cambias|cambiáis|digas|puedas|quieras|tengas|hagas|necesites|suscribes|vuelvas|compartas',
+  'cambiaste|reiniciaste|recibiste|usaste|registrarte|inténtalo|pruébalo|pégalo'
+].join('|')
+
+// Check commands at sentence, heading and clause boundaries. In running text
+// the same verb can describe the app, as in "La detección automática consulta".
+const commands = [
+  'empieza|comienza|crea|elige|configura|contacta|instala|abre|selecciona|escribe|haz|pon',
+  'revisa|guarda|pulsa|usa|vuelve|lee|descubre|conoce|conecta|desconecta|cambia|añade|agrega',
+  'envía|ejecuta|conserva|toma|observa|termina|ahorra|inicia|reinicia|comparte|informa|prepara',
+  'registra|continúa|comprueba|verifica|compara|cierra|detecta|introduce|evita|permite|ajusta',
+  'mantén|describe|anuncia|comprende|repite|pega|protege|retira|desactiva|desinstala|confirma',
+  'filtra|revoca|elimina|ten a mano|espera a que|pregunta sobre',
+  // Keep noun phrases such as "Prueba gratuita" and "Descarga completada".
+  String.raw`(?:prueba|descarga|consulta|activa|copia|carga)(?=\s+(?:el|la|los|las|un|una|este|esta|ahora|Blasto)${wordEnd})`
+].join('|')
+const clause = String.raw`(?:^|[.!?¡¿,:·]|##|${wordStart}(?:primero|y|o)\s)\s*`
+const informalWord = new RegExp(`${wordStart}(?:${informal})${wordEnd}`,'iu')
+const command = new RegExp(`${clause}(?:${commands})${wordEnd}`,'imu')
+
+function checkSpanish(source,value) {
+  const copy = value.normalize('NFC').replace(/\{\w+\}/g,'{}')
+  assert.doesNotMatch(copy,informalWord,source)
+  assert.doesNotMatch(copy,command,source)
+  assert.doesNotMatch(copy.replace(/(?:^|·)\s*—\s*$/u,''),/—/u,source)
+}
+
+test('Spanish copy uses formal usted and reserves em dashes for empty values',()=>{
+  for (const [key,value] of Object.entries(es)) checkSpanish('es.json '+key,value)
+  // Local Help Assistant answers are excerpts from these same guides.
+  for (const {id,title,body} of guides.es) {
+    checkSpanish(id+' title',title)
+    checkSpanish(id+' body',body)
+  }
+  for (const file of fs.readdirSync('build/es.lproj').filter(name=>name.endsWith('.strings'))) {
+    const strings = fs.readFileSync('build/es.lproj/'+file,'utf8')
+    for (const [,key,value] of strings.matchAll(/"([^"]+)"\s*=\s*"((?:\\.|[^"\\])*)"/g))
+      checkSpanish(file+' '+key,value)
+  }
+  // The language picker is hardcoded so it works before the catalog loads.
+  for (const [,value] of html.matchAll(/(?:<option value="es">|aria-label="English \/ )([^"<]+)/g))
+    checkSpanish('index.html language picker',value)
 })
