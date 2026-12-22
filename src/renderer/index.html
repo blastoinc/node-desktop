@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blasto Node</title>
+<link rel="stylesheet" href="styles.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><img src="../../assets/icon-256.png" width="33" alt=""><strong>Blasto Node</strong><small id="version"></small>
+<div class="grow"></div><button id="theme"></button><select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
+<aside><nav><button data-view="dashboard" data-t="dashboard"></button><button data-view="setup" data-t="setup"></button><button data-view="settings" data-t="settings"></button><button data-view="docs" data-t="docs"></button><button data-view="help" data-t="help"></button></nav></aside>
+<main hidden>
+<div class="row"><h1 id="heading"></h1><b id="badge"></b></div>
+<p id="warning" data-t="session"></p>
+<div id="steps"><div>1 · <span data-t="mode"></span></div><div>2 · <span data-t="connect"></span></div><div>3 · <span data-t="finish"></span></div></div>
+<section id="config">
+<div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button></div>
+<p data-t="switchHint"></p>
+<div id="ai">
+<div class="grid"><label><span data-t="backend"></span><select id="backend"><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="llamacpp">llama.cpp</option><option value="openai_compatible">OpenAI Compatible</option></select></label><label><span data-t="endpoint"></span><input id="endpoint" type="url" autocomplete="off"></label></div>
+<div class="row"><button id="detect" data-t="detect" class=""></button><button id="probe" data-t="probe" class=""></button></div>
+<p><span data-t="models"></span> · <output id="found">—</output></p>
+</div>
+<div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label></div>
+<div class="grid"><label><span data-t="labels"></span><input id="labels" type="text" autocomplete="off"></label><label><span data-t="concurrency"></span><input id="concurrency" type="number" autocomplete="off"></label></div>
+</section>
+<section id="address"><label><span data-t="core"></span><input id="core" type="url" autocomplete="off"></label><button id="test" data-t="test" class=""></button></section>
+<section id="credentials">
+<button id="browser" data-t="browser" class=""></button><p data-t="browserHint"></p>
+<select id="kind"><option value="account" data-t="account"></option><option value="node" data-t="node"></option></select>
+<input type="password" id="token" aria-labelledby="kind" autocomplete="off">
+<button id="register" data-t="register" class="primary"></button>
+</section>
+<section id="hero">
+<div class="row"><h2 id="role"></h2><small id="ready"></small></div>
+<dl><dt data-t="id"></dt><dd id="show-id"></dd><dt data-t="core"></dt><dd id="show-core"></dd><dt data-t="last"></dt><dd id="show-last"></dd></dl>
+<div class="row" id="controls"><button id="start" data-t="start" class="primary"></button><button id="stop" data-t="stop" class=""></button><button id="restart" data-t="restart" class=""></button></div>
+</section>
+<section id="service">
+<h2 data-t="service"></h2><p id="installed"></p>
+<label><input id="auto" type="checkbox"> <span data-t="auto"></span></label>
+<div class="row"><button id="install" data-t="install" class=""></button><button id="uninstall" data-t="uninstall" class=""></button><button id="now" data-t="now" class="primary"></button></div>
+</section>
+<div class="row" id="actions"><button id="back" data-t="back" class=""></button><button id="next" data-t="next" class="primary"></button><button id="save" data-t="save" class="primary"></button></div>
+<section id="remove"><p data-t="revokeHint"></p><label><span data-t="account"></span><input id="admin" type="password" autocomplete="off"></label><div class="row"><button id="disconnect" data-t="disconnect" class=""></button><button id="revoke" data-t="revoke" class=""></button></div></section>
+<div id="metrics"></div>
+<section id="viewer"><div class="row"><h2 data-t="logs"></h2><select id="filter"><option value="all" data-t="all"></option><option value="info" data-t="info"></option><option value="warn" data-t="warn"></option><option value="error" data-t="error"></option></select><button id="copy" data-t="copy" class=""></button><button id="clear" data-t="clear" class=""></button></div><pre id="log"></pre></section>
+<section id="reader"><label><span data-t="search"></span><input id="search" type="search" autocomplete="off"></label><div class="books"><div id="toc"></div><article id="article"></article></div></section>
+<section id="chat"><div id="messages"></div><form><label><span data-t="question"></span><input id="question" type="text" autocomplete="off"></label><button data-t="ask" class="primary"></button></form></section>
+</main>
+<div id="notice" role="status" hidden></div>
+</body></html>

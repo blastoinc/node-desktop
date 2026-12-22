@@ -1,0 +1,223 @@
+const $ = id => document.getElementById(id)
+const api = window.nodeApp
+let data,t,view,step=1,noticeTimer,searchId=0
+function element(tag,text) {
+  const el = document.createElement(tag)
+  el.textContent = text
+  return el
+}
+function notice(text) {
+  clearTimeout(noticeTimer)
+  $('notice').textContent = text
+  $('notice').hidden = !text
+  noticeTimer = setTimeout(()=>$('notice').hidden=true,4800)
+}
+async function call(action,value) {
+  const response = await api.call(action,value)
+  if (response.error) throw Error(t[response.error]+' '+response.code)
+  return response.result
+}
+function handle(fn) {
+  return async event=>{
+    try { await fn(event) } catch (err) { notice(err.message || t.failed) }
+  }
+}
+function click(id,fn) { $(id).onclick = handle(fn) }
+function date(time) {
+  return time ? new Intl.DateTimeFormat(data.language,{dateStyle:'medium',timeStyle:'medium'}).format(time) : '—'
+}
+function fill() {
+  const p = data.profile
+  for (const key of ['workspace','backend','endpoint','core','labels','providers']) $(key).value = p[key] ?? ''
+  $('concurrency').value = p.max_concurrency
+  $('auto').checked = data.auto
+  $('found').textContent = '—'
+  $('admin').value = $('token').value = ''
+}
+function profile() {
+  const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
+  return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
+    workspace:$('workspace').value,providers:list('providers'),labels:list('labels'),max_concurrency:Number($('concurrency').value)}
+}
+function layout() {
+  const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
+  const ai = data.profile.role === 'model_server'
+  const sections = {
+    steps:wizard,config:settings || wizard && step===1,ai,compute:!ai,
+    address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered,
+    hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
+    now:wizard,uninstall:data.installed,install:!data.installed,
+    actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered),
+    save:settings,remove:settings && data.registered,metrics:dash,viewer:dash,
+    reader:view==='docs',chat:view==='help',warning:!data.secure
+  }
+  for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
+  Array.from($('steps').children).forEach((el,i)=>el.classList.toggle('active',step===i+1))
+  for (const role of ['worker','model_server']) $(role).classList.toggle('active',role===data.profile.role)
+  $('heading').textContent = t[view]
+  $('next').textContent = step===3 ? t.dashboard : t.next
+  $('installed').textContent = t[data.installed?'installed':'absent']
+  $('core').readOnly = data.registered
+}
+function live() {
+  const p = data.profile,m = data.metrics
+  $('badge').textContent = t[data.status]
+  $('role').textContent = t[p.role]
+  $('ready').textContent = data.registered ? t.ready : t.needsToken
+  $('show-id').textContent = p.node_id
+  $('show-core').textContent = p.core
+  $('show-last').textContent = date(data.last)
+  const ai = p.role === 'model_server'
+  const values = [
+    ['CPU',m && m.cpu_percent+'% · '+m.cpu_cores],
+    ['RAM',m && m.memory_used_mb+' / '+m.memory_total_mb+' MB'],
+    ['GPU',m?.gpu],[t.disk,m && m.disk_free_gb+' GB'],
+    ai ? [t.models,m?.models.join(', ') || (m && t.none)] : [t.jobs,m?.active_jobs]
+  ]
+  if (ai) values.push([t.requests,m?.active_requests])
+  $('metrics').replaceChildren(...values.map(([key,value])=>{
+    const card = document.createElement('div')
+    card.append(element('small',key),element('span',value ?? '—'))
+    return card
+  }))
+  const filter = $('filter').value
+  $('log').textContent = data.logs.filter(l=>filter==='all'||l.level===filter)
+    .map(l=>date(l.at)+'  '+t[l.level]+'  '+t[l.key]).reverse().join('\n')
+}
+function navigate(page,number=1) {
+  view = page
+  step = number
+  layout()
+  window.scrollTo(0,0)
+  if (view==='docs') handle(()=>read())()
+}
+function update({data:next,view:page,notice:key}) {
+  const locale = next.language!==data?.language
+  const changed = next.profile.node_id!==data?.profile.node_id
+  data = next
+  t = data.t
+  document.documentElement.lang = data.language
+  document.documentElement.classList.toggle('dark',data.theme==='dark')
+  $('language').value = data.language
+  $('theme').textContent = t[data.theme==='light'?'dark':'light']
+  $('version').textContent = 'v'+data.version
+  if (locale) document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t[el.dataset.t])
+  if (changed || page==='finish' || page==='settings') fill()
+  if (changed || locale) $('messages').replaceChildren()
+  if (page==='profile') navigate(view)
+  else if (page==='finish') navigate('setup',3)
+  else if (page || !view) navigate(page || (data.registered?'dashboard':'setup'))
+  else {
+    layout()
+    if (locale && view==='docs') handle(()=>read())()
+  }
+  live()
+  if (key) notice(t[key])
+  document.querySelector('main').hidden = false
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{fill();navigate(b.dataset.view)})
+click('theme',()=>call('theme'))
+$('language').onchange = handle(e=>call('language',e.target.value))
+for (const id of ['worker','model_server']) click(id,()=>{
+  if (data.profile.role!==id) return call('select',id)
+})
+click('folder',async()=>{ $('workspace').value = await call('folder') || $('workspace').value })
+$('backend').onchange = ()=>{
+  const port = {ollama:11434,vllm:8000,llamacpp:8080}[$('backend').value]
+  $('endpoint').value = port ? 'http://127.0.0.1:'+port : ''
+  $('found').textContent = '—'
+}
+for (const id of ['detect','probe']) click(id,async()=>{
+  $('found').textContent = t.waiting
+  const result = await call(id,profile())
+  const selected = id==='detect' ? result.find(r=>r.models.length) || result.find(r=>r.reachable) : result
+  if (!selected?.reachable) { $('found').textContent=t.offline; return }
+  $('backend').value = selected.backend
+  $('endpoint').value = selected.endpoint
+  $('found').textContent = selected.models.join(', ') || t.none
+})
+click('next',async()=>{
+  if (step===3) return navigate('dashboard')
+  const next = step+1
+  if (step===1 && data.registered) await call('save',profile())
+  navigate('setup',next)
+})
+click('back',()=>navigate('setup',step-1))
+click('test',async()=>{notice(t.waiting);await call('test',$('core').value);notice(t.connected)})
+click('browser',()=>call('browser',profile()))
+click('register',async()=>{
+  notice(t.waiting)
+  const token = $('token').value
+  $('token').value = ''
+  await call('register',{profile:profile(),kind:$('kind').value,token})
+})
+click('save',()=>call('save',profile()))
+for (const id of ['start','stop','restart','clear']) click(id,()=>call(id))
+click('now',async()=>{await call('start');navigate('dashboard')})
+click('install',()=>call('install',$('auto').checked))
+click('uninstall',async()=>{await call('uninstall');$('auto').checked=false})
+$('auto').onchange = handle(async()=>{
+  if (data.installed) {
+    try { await call('install',$('auto').checked) }
+    finally { $('auto').checked=data.auto }
+  }
+})
+for (const id of ['disconnect','revoke']) click(id,()=>{
+  const token = $('admin').value
+  $('admin').value = ''
+  if (confirm(t.confirm.replace('{id}',data.profile.node_id))) return call(id,token)
+})
+$('filter').onchange = live
+click('copy',async()=>{await navigator.clipboard.writeText($('log').textContent);notice(t.copied)})
+
+function article(doc) {
+  $('article').replaceChildren(element('h2',doc.title))
+  for (const line of doc.body.split('\n').filter(Boolean)) {
+    if (line.startsWith('## ')) $('article').append(element('h3',line.slice(3)))
+    else {
+      const p = document.createElement('p')
+      line.split('`').forEach((part,i)=>p.append(i%2 ? element('code',part):part))
+      $('article').append(p)
+    }
+  }
+  for (const b of $('toc').children) b.classList.toggle('active',b.dataset.id===doc.id)
+}
+async function read(id) {
+  const seq = ++searchId
+  const docs = await call('search',$('search').value)
+  if (seq!==searchId) return
+  $('toc').replaceChildren(...docs.map(doc=>{
+    const button = element('button',doc.title)
+    button.dataset.id = doc.id
+    button.onclick = ()=>article(doc)
+    return button
+  }))
+  if (docs.length) article(docs.find(d=>d.id===id) || docs[0])
+  else $('article').textContent = t.empty
+}
+$('search').oninput = handle(()=>read())
+document.querySelector('form').onsubmit = handle(async event=>{
+  event.preventDefault()
+  const question = $('question').value.trim()
+  if (!question) return
+  $('question').value=''
+  const mine = element('div',question), reply = element('div',t.waiting)
+  mine.className='mine'
+  $('messages').append(mine,reply)
+  reply.scrollIntoView({block:'center'})
+  const result = await call('ask',question)
+  reply.replaceChildren(element('small',result.local?t.local:t.cloud),element('p',result.answer))
+  for (const doc of result.citations) {
+    const b = element('button',doc.title)
+    b.onclick = handle(async()=>{
+      $('search').value=''
+      navigate('docs')
+      await read(doc.id)
+    })
+    reply.append(b)
+  }
+  if (view==='help') reply.scrollIntoView({block:'center'})
+})
+api.subscribe(update)
+call('state').then(data=>update({data}))

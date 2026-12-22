@@ -1,0 +1,185 @@
+const {app,BrowserWindow,ipcMain,dialog,shell} = require('electron')
+const path = require('node:path')
+const {pathToFileURL} = require('node:url')
+const {Store} = require('./store')
+const {CoreClient,normalizeUrl} = require('./core-client')
+const {Auth,mint} = require('./auth')
+const {Runtime,sample} = require('./node-runtime')
+const {service} = require('./service-installer')
+const {detect,probe,defaults} = require('./backend-probe')
+const {ask,guides} = require('../shared/help')
+const {search} = require('../shared/bm25')
+const menu = require('./menu')
+const tray = require('./tray')
+const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
+const page = pathToFileURL(path.join(__dirname,'../renderer/index.html')).href
+const auth = new Auth()
+let win,store,quitting,busy
+const runtime = new Runtime(()=>publish())
+const send = data => win?.webContents.send('node:event',data)
+
+function state() {
+  const {language,theme,auto,installed} = store.data
+  const {status,metrics,last,logs} = runtime
+  return {language,theme,auto,installed,status,metrics,last,logs,profile:store.current,
+    registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
+}
+function publish(view,notice) {
+  if (!win || win.isDestroyed()) return
+  const data = state()
+  tray(data.t,data.status,open,command,()=>app.quit())
+  send({data,view,notice})
+}
+function open(view) {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  if (view) publish(view)
+}
+function validate(input) {
+  const {role,node_id} = store.current
+  const core = normalizeUrl(input.core)
+  if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
+  const {max_concurrency,labels,providers,workspace,backend} = input
+  const valid = list => Array.isArray(list) && list.every(v=>typeof v === 'string' && v.length<=128)
+  if (!Number.isInteger(max_concurrency) || max_concurrency<1 || !valid(labels)) throw Error('invalid')
+  const p = {role,node_id,core,max_concurrency,labels}
+  if (role === 'worker') {
+    if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
+    return {...p,workspace,providers}
+  }
+  if (!Object.hasOwn(defaults,backend)) throw Error('invalid')
+  return {...p,backend,endpoint:normalizeUrl(input.endpoint,true)}
+}
+async function register(p,credential,kind) {
+  auth.pending = null
+  const client = new CoreClient(p.core)
+  if (store.token() && kind !== 'save') throw Error('disconnectFirst')
+  if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
+  const token = kind === 'save' ? store.token() :
+    kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
+  const resume = runtime.status !== 'stopped'
+  if (token) await client.register(token,{...p,...await sample(p)})
+  store.update(p,token)
+  if (resume && token) runtime.start(client,p,token)
+  publish(kind === 'save' ? 'settings':'finish','saved')
+}
+async function execute(action,value) {
+  const p = store.current
+  const token = store.token()
+  const client = new CoreClient(p.core)
+  switch (action) {
+    case 'theme':
+      store.data.theme = store.data.theme === 'light' ? 'dark':'light'
+      break
+    case 'language':
+      if (!['en','es'].includes(value)) throw Error()
+      store.data.language = value
+      menu(catalogs[value],open)
+      break
+    case 'clear': runtime.logs = []; publish(); return
+    case 'select':
+      auth.pending = null
+      runtime.stop()
+      runtime.metrics = runtime.last = undefined
+      store.select(value)
+      publish('profile')
+      return
+    case 'browser':
+      if (token) throw Error('disconnectFirst')
+      await shell.openExternal(auth.begin(validate(value)))
+      return
+    case 'callback': return register(value.profile,value.token,'account')
+    case 'register': return register(validate(value.profile),value.token,value.kind === 'node'?'node':'account')
+    case 'save': return register(validate(value),null,'save')
+    case 'start':
+    case 'restart':
+      if (!token) throw Error('needsToken')
+      if (action === 'restart') runtime.stop()
+      runtime.start(client,p,token)
+      return
+    case 'stop': runtime.stop(); return
+    case 'revoke':
+      await client.revoke(value.trim() || token,p.node_id)
+      // Fall through to remove local credentials only after success.
+    case 'disconnect':
+      auth.pending = null
+      runtime.stop()
+      runtime.metrics = runtime.last = undefined
+      store.update({...p,node_id:'node-'+require('node:crypto').randomUUID()},null)
+      publish('setup')
+      return
+    case 'install':
+    case 'uninstall':
+      if (!app.isPackaged) throw Error('packaged')
+      await service(action,!!value)
+      store.data.installed = action === 'install'
+      store.data.auto = store.data.installed && !!value
+      break
+    default: throw Error('invalid')
+  }
+  store.save()
+  publish(undefined,'saved')
+}
+async function command(action,value) {
+  switch (action) {
+    case 'state': return state()
+    case 'folder': return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]
+    case 'test': await new CoreClient(value).discover(); return true
+    case 'detect': return detect()
+    case 'probe': return probe(value.backend,value.endpoint)
+    case 'search': return search(guides[store.data.language],value)
+    case 'ask': {
+      const token = store.token()
+      const core = runtime.status === 'connected' && token ? new CoreClient(store.current.core) : null
+      return ask(value.slice(0,1000),store.data.language,core,token)
+    }
+  }
+  if (busy) throw Error('busy')
+  busy = true
+  try { return await execute(action,value) } finally { busy = false }
+}
+function receive(link) {
+  const result = auth.consume(link)
+  if (!result) return
+  open()
+  command('callback',result).catch(()=>publish(undefined,'failed'))
+}
+async function ready() {
+  const language = app.getLocale().startsWith('es') ? 'es':'en'
+  store = new Store(app.getPath('userData'),require('electron').safeStorage,language)
+  app.setAsDefaultProtocolClient('blasto-node')
+  const background = process.argv.includes('--background')
+  win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:!background,
+    icon:path.join(__dirname,'../../assets/icon-256.png'),
+    webPreferences:{preload:path.join(__dirname,'../preload/index.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}})
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-navigate',e=>e.preventDefault())
+  win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
+  win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })
+  ipcMain.handle('node:command',async (event,action,value)=>{
+    if (event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== page || action === 'callback') throw Error('IPC')
+    try { return {result:await command(action,value)} }
+    catch (err) {
+      const key = Object.hasOwn(catalogs.en,err.message) ? err.message : 'failed'
+      return {error:key,code:/^\d{3}$/.test(err.message) ? err.message : ''}
+    }
+  })
+  menu(catalogs[store.data.language],open)
+  await win.loadURL(page)
+  publish()
+  if (background && store.token()) await command('start')
+}
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('before-quit',()=>{ quitting = true })
+  app.on('activate',()=>open())
+  app.on('open-url',(event,url)=>{event.preventDefault(); receive(url)})
+  app.on('second-instance',(_,args)=>{
+    if (args.includes('--background')) return
+    open()
+    receive(args.find(arg=>arg.startsWith('blasto-node:')))
+  })
+  app.whenReady().then(ready)
+}

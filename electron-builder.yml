@@ -1,0 +1,46 @@
+appId: "dev.blasto.node.desktop"
+productName: "Blasto Node"
+asar: true
+files:
+  - src/**/*
+  - assets/*.png
+  - package.json
+icon: build/icon.png
+artifactName: "Blasto-Node-${version}-${arch}.${ext}"
+protocols:
+  - name: Blasto Node
+    schemes: [blasto-node]
+mac:
+  category: public.app-category.developer-tools
+  extraResources:
+    - from: build
+      to: .
+      filter: ["en.lproj/InfoPlist.strings", "es.lproj/InfoPlist.strings"]
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  category: Development
+  mimeTypes: [x-scheme-handler/blasto-node]
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+publish:
+  provider: github
+  owner: blastoinc
+  repo: node-desktop
+  releaseType: draft

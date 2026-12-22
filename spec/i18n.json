@@ -1,0 +1,16 @@
+{
+  "schema":"blasto.i18n.v5",
+  "version":5,
+  "service":"node-desktop",
+  "defaultLanguage":"en",
+  "supportedLanguages":["en","es"],
+  "locales":{"en":"en-US","es":"es-ES"},
+  "negotiation":["savedPreference","app.getLocale()","en"],
+  "surfaces":["setup","dashboard","settings","menus","tray","logs","docs","help"],
+  "catalog":"src/shared/locales/{language}.json",
+  "placeholder":"{name}",
+  "keyParity":true,
+  "placeholderParity":true,
+  "allowEmpty":false,
+  "dateTime":{"formatter":"Intl.DateTimeFormat","dateStyle":"medium","timeStyle":"medium"}
+}

@@ -1,0 +1,32 @@
+module.exports = [
+  {
+    "id": "getting-started",
+    "title": "Primeros pasos",
+    "body": "## Prepara el equipo\nInstala el paquete de tu sistema operativo y abre Blasto Node. Ten a mano la URL de Blasto Core y un token de cuenta o un token de registro sin usar. Usa un token distinto para cada perfil.\n## Registra tu primer nodo\nElige el modo de trabajador de IA para un servidor de inferencia o el nodo de cómputo estándar para una carpeta de trabajo. Empieza con una concurrencia de 1. Añade una etiqueta como `estudio` para reconocer el equipo en Core.\nContinúa al paso de conexión. Prueba la URL, elige el tipo de credencial y registra el nodo. Comprueba el ID antes de instalar el servicio opcional.\n## Verifica la conexión\nPulsa Iniciar nodo ahora. Espera hasta que el panel muestre Conectado y una señal reciente. Compara el ID con el de la flota en Core. Cierra la ventana para mantener el icono de la bandeja o pulsa Salir para terminar."
+  },
+  {
+    "id": "ai-worker-mode",
+    "title": "Modo de trabajador de IA y detección de modelos",
+    "body": "## Detecta modelos locales\nInicia Ollama, vLLM o llama.cpp y carga un modelo. La detección automática consulta los puertos locales 11434, 8000 y 8080. Da prioridad a un servidor con modelos. Puedes elegir otro manualmente.\nOllama enumera los modelos en `/api/tags`. Para un servidor compatible con OpenAI, introduce la URL base y pulsa Consultar modelos. La consulta usa `/v1/models` sin credenciales. Evita incluir claves de API en las URL.\n## Permite el acceso a la inferencia\nUna URL local funciona cuando Core se ejecuta en este equipo. Si Core está en otra máquina, usa una dirección protegida accesible desde Core. Comprueba el nombre del modelo y el puerto desde esa red antes del registro.\n## Ajusta la capacidad\nEmpieza con una solicitud activa. Antes de aumentar la concurrencia, revisa la memoria de la GPU y la latencia. Cada señal actualiza la lista de modelos. Si el servidor deja de responder, la lista queda vacía hasta la próxima consulta correcta."
+  },
+  {
+    "id": "compute-node-mode",
+    "title": "Nodo de cómputo estándar, carpeta y proveedores",
+    "body": "## Elige una carpeta de trabajo\nSelecciona una carpeta con permisos de escritura y espacio para los proyectos. Usa una carpeta exclusiva, separada de archivos personales y credenciales. La tarjeta de disco mide ese volumen. Mantén conectadas las unidades extraíbles mientras se envían datos.\n## Describe la capacidad\nIntroduce los identificadores de proveedores que usa tu instalación de Core, separados por comas. Comprueba los nombres con quien administra la flota. Las etiquetas como `linux, build` ayudan a identificar nodos adecuados. Anuncia solo proveedores disponibles en este equipo.\nLa concurrencia máxima limita las plazas anunciadas a Core. Empieza con 1, observa la CPU y la RAM y guarda un valor mayor en Ajustes si hay capacidad.\n## Comprende el funcionamiento\nLa aplicación registra al trabajador y comunica su estado. Para aceptar y ejecutar tareas hace falta un ejecutor independiente. Las tareas activas solo incluyen el trabajo local que se sigue aquí. Cambiar de perfil detiene el ciclo actual."
+  },
+  {
+    "id": "account-connection",
+    "title": "Conexión de cuenta y tokens",
+    "body": "## Verifica el destino\nComprueba el dominio antes de enviar un token. Usa HTTPS para Core remoto o HTTP en la interfaz local. Probar conexión consulta las capacidades y el estado. El resultado solo confirma la disponibilidad.\n## Inicio de sesión en el navegador\nIniciar sesión en el navegador abre Core en el navegador predeterminado. Si el servidor admite acceso de escritorio, permite el regreso a Blasto Node. El estado caduca en cinco minutos y funciona una sola vez. Repite el proceso si cambiaste de perfil o reiniciaste.\n## Pega un token\nSi el navegador se queda en Core, crea allí un token de cuenta personal. Elige Token de cuenta, pégalo y registra el nodo. Blasto Node verifica la cuenta y solicita otro token para el rol seleccionado.\nSi recibiste un token de registro del administrador, selecciona ese tipo. Pega solo el token, sin comandos ni el prefijo Bearer. Un token vinculado a otro ID o rol fallará."
+  },
+  {
+    "id": "service-security",
+    "title": "Servicio de inicio de sesión y seguridad",
+    "body": "## Instala para tu usuario\nEn la aplicación empaquetada activa el inicio automático y pulsa Instalar servicio. macOS usa un LaunchAgent, Windows una tarea programada y Linux una unidad de usuario de systemd. Cierra la sesión y vuelve a entrar para comprobar la bandeja. Linux requiere una sesión gráfica con un bus de usuario activo.\n## Protege las credenciales\nEl almacén del sistema protege los tokens del nodo. Si no hay almacenamiento seguro, vuelve a registrarte después de salir. Las rutas, las direcciones y las etiquetas se guardan en texto claro. Evita incluir secretos en esos campos y en las preguntas de ayuda.\n## Retira un equipo\nDetener interrumpe las señales hasta que vuelvas a iniciar el nodo. Desactiva el inicio automático o desinstala el servicio antes de mover la aplicación. Para revocar el acceso, introduce un token de cuenta con permisos de administración en Ajustes y confirma el ID. Desconectar localmente solo elimina el token guardado. Repite el proceso con el otro perfil si lo usaste."
+  },
+  {
+    "id": "troubleshooting",
+    "title": "Solución de problemas de conexión",
+    "body": "## Errores de señal\nFiltra el registro por Error y compara la última señal con el reloj del sistema. Revisa la red, la confianza del certificado y el acceso a la carpeta. Reinicia el nodo tras corregir el problema. Un nodo detenido puede seguir visible hasta que venza el plazo de Core.\n## Falla el registro\nAnte un error 401 o 403 revisa el tipo de token, el rol y los permisos de administración. Ante un 409 comprueba si otro token posee el ID. Revoca los registros antiguos en Core antes de reintentar. Nunca compartas tokens con soporte.\n## Faltan modelos o ayuda\nSi la lista está vacía, abre la URL de modelos localmente y revisa la respuesta JSON. Elimina sufijos de ruta duplicados. Los avisos indican una consulta fallida aunque Core siga conectado.\nSi la ayuda devuelve fragmentos locales, Core puede estar desconectado o carecer de esa ruta. Abre una guía citada para leer el procedimiento completo. Copia el registro filtrado antes de salir si necesitas ayuda."
+  }
+]

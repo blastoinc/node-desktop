@@ -1,0 +1,22 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const yaml = require('yaml')
+test('repository meets branding requirements',()=>require('../scripts/check-syntax')('.',false))
+test('v5 service and language contracts agree with packaging',()=>{
+  const service = require('../spec/service.json')
+  const catalog = require('../spec/i18n.json')
+  const config = yaml.parse(fs.readFileSync('electron-builder.yml','utf8'))
+  assert.equal(service.schema,'blasto.service.v5')
+  assert.equal(service.version,5)
+  assert.equal(service.id,'node-desktop')
+  assert.equal(service.appId,config.appId)
+  assert.equal(config.productName,'Blasto Node')
+  assert.equal(catalog.schema,'blasto.i18n.v5')
+  assert.equal(catalog.service,service.id)
+  assert.deepEqual(catalog.supportedLanguages,['en','es'])
+  for (const workflow of ['ci','release']) {
+    const file = yaml.parse(fs.readFileSync('.github/workflows/'+workflow+'.yml','utf8'))
+    assert.equal(file.jobs.package.strategy.matrix.os.length,3)
+  }
+})

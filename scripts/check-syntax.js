@@ -1,0 +1,20 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const {execFileSync} = require('node:child_process')
+const banned = new RegExp(['blasto' + '333', 'fore' + 'man'].join('|'), 'i')
+
+function check(dir, syntax = true) {
+  for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
+    if (['.git','node_modules','dist'].includes(entry.name) || entry.isSymbolicLink()) continue
+    const file = path.join(dir, entry.name)
+    if (entry.isDirectory()) check(file, syntax)
+    else {
+      const data = fs.readFileSync(file,'utf8')
+      if (banned.test(file + '\n' + data)) throw Error('Legacy branding in ' + file)
+      if (syntax && file.endsWith('.json')) JSON.parse(data)
+      if (syntax && file.endsWith('.js')) execFileSync(process.execPath,['--check',file],{stdio:'inherit'})
+    }
+  }
+}
+if (require.main === module) check('.')
+module.exports = check

@@ -1,0 +1,20 @@
+{
+  "schema":"blasto.service.v5",
+  "version":5,
+  "id":"node-desktop",
+  "name":"Blasto Node",
+  "repository":"blastoinc/node-desktop",
+  "appId":"dev.blasto.node.desktop",
+  "platforms":["macOS","Windows","Linux"],
+  "core":{
+    "repository":"blastoinc/core",
+    "discovery":["/api/capabilities","/api/health"],
+    "roles":["model_server","worker"],
+    "routes":["/api/auth/me","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask"],
+    "compatibility":"Accept additive responses and tolerate missing optional routes."
+  },
+  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],
+  "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
+  "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
+  "i18n":"spec/i18n.json"
+}

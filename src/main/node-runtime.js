@@ -1,0 +1,63 @@
+const {probe} = require('./backend-probe')
+const {collect} = require('./telemetry')
+
+async function sample(p) {
+  if (p.role !== 'model_server') return {}
+  const {models,active_requests,reachable} = await probe(p.backend,p.endpoint)
+  return {models,active_requests,reachable}
+}
+class Runtime {
+  constructor(push,telemetry=collect) {
+    this.push = push
+    this.collect = telemetry
+    this.logs = []
+    this.status = 'stopped'
+    this.generation = 0
+  }
+  log(key,level='info') {
+    this.logs.push({at:Date.now(),key,level})
+    if (this.logs.length > 250) this.logs.shift()
+    this.push()
+  }
+  stop() {
+    clearTimeout(this.timer)
+    this.generation++
+    this.status = 'stopped'
+    this.log('stopped')
+  }
+  start(client,p,token) {
+    clearTimeout(this.timer)
+    const generation = ++this.generation
+    this.status = 'starting'
+    this.log('starting')
+    let activeJobs = 0
+    const tick = async () => {
+      let delay = 20000
+      try {
+        const metrics = {...await this.collect(p.workspace),...await sample(p),active_jobs:activeJobs}
+        if (generation !== this.generation) return
+        this.metrics = metrics
+        const result = await client.heartbeat(token,p.node_id,metrics)
+        if (generation !== this.generation) return
+        if (result.revoked) throw Error('403')
+        if (Array.isArray(result.lease_ids)) {
+          activeJobs = result.lease_ids.length
+          metrics.active_jobs = activeJobs
+        }
+        delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
+        this.last = Date.now()
+        this.status = 'connected'
+        this.log('heartbeat')
+        if (metrics.reachable === false) this.log('offline','warn')
+      } catch (err) {
+        if (generation !== this.generation) return
+        this.status = 'error'
+        this.log('failed','error')
+        if (['401','403'].includes(err.message)) return
+      }
+      if (generation === this.generation) this.timer = setTimeout(tick,delay)
+    }
+    return tick()
+  }
+}
+module.exports = {Runtime,sample}
