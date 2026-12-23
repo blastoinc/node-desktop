@@ -17,7 +17,7 @@
     "entryPoints":["stack","--local-stack"],
     "origins":["http://localhost:8765","https://core.localhost"],
     "worker":{"default":true,"modes":["host","docker"],"optOut":"BLASTO_ENABLE_LOCAL_WORKER=false"},
-    "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","workerToken":"FOREMAN_NODE_TOKEN","node_id":"local"},
+    "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
     "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
   },
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],

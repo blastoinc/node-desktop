@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const {CoreClient,normalizeUrl} = require('../src/main/core-client')
-const {config,keys,manifest,hostCommand,caddyfile} = require('../src/main/local-stack')
+const {config,keys,manifest,stackSettings,hostCommand,caddyfile} = require('../src/main/local-stack')
 const {Runtime} = require('../src/main/node-runtime')
 
 test('Core accepts hosted, self-hosted and local origins',()=>{
@@ -26,13 +26,59 @@ test('local defaults, explicit opt-out and loopback bindings',()=>{
   assert.deepEqual(keys({...ai,DOCKERHUB_TOKEN:'private',OTHER_API_KEY:'secret'}),ai)
 })
 
+test('new stacks generate persistent credentials under the current names',()=>{
+  const first = stackSettings('')
+  assert.ok(/^CORE_SECRET_KEY=[a-f0-9]{64}$/m.test(first.contents))
+  assert.ok(/^local\.[a-f0-9]{64}$/.test(first.token))
+  assert.ok(first.contents.includes('BLASTO_NODE_TOKEN='+first.token+'\n'))
+  assert.ok(!/^(FOREMAN_SECRET_KEY|FOREMAN_NODE_TOKEN|BLASTO_SECRET)=/m.test(first.contents))
+  assert.ok(stackSettings(first.contents).contents===first.contents)
+})
+
+test('upgrades preserve the local secret and apply the node prefix exactly once',()=>{
+  const key = 'a'.repeat(64)
+  const raw = 'b'.repeat(64)
+  const other = ['# stack','POSTGRES_PASSWORD=existing','MINIO_ROOT_PASSWORD=existing','FOREMAN_API_TOKEN=existing']
+  for (const [secretName,tokenName,value] of [
+    ['BLASTO_SECRET','BLASTO_NODE_TOKEN',raw],
+    ['FOREMAN_SECRET_KEY','FOREMAN_NODE_TOKEN','local.'+raw],
+    ['CORE_SECRET_KEY','BLASTO_NODE_TOKEN','local.'+raw]
+  ]) {
+    const previous = [secretName+'='+key,...other,tokenName+'='+value,''].join('\r\n')
+    const migrated = stackSettings(previous)
+    assert.equal(migrated.token,'local.'+raw)
+    assert.equal(migrated.contents,['CORE_SECRET_KEY='+key,...other,'BLASTO_NODE_TOKEN=local.'+raw,''].join('\r\n'))
+    assert.deepEqual(stackSettings(migrated.contents),migrated)
+  }
+})
+
+test('current keys win over aliases regardless of order and invalid credentials fail closed',()=>{
+  const current = ['CORE_SECRET_KEY='+'a'.repeat(64),'BLASTO_NODE_TOKEN=local.'+'b'.repeat(64)]
+  const old = ['FOREMAN_SECRET_KEY='+'c'.repeat(64),'BLASTO_SECRET='+'d'.repeat(64),'FOREMAN_NODE_TOKEN=local.'+'e'.repeat(64)]
+  assert.ok(stackSettings(old.join('\n')).contents.startsWith('CORE_SECRET_KEY='+'c'.repeat(64)+'\n'))
+  for (const lines of [[...old,...current],[...current,...old]]) {
+    const {contents} = stackSettings(lines.join('\n'))
+    assert.deepEqual(contents.split('\n').filter(line=>/^(CORE_SECRET_KEY|BLASTO_NODE_TOKEN)=/.test(line)),current)
+    assert.doesNotMatch(contents,/^(FOREMAN_SECRET_KEY|FOREMAN_NODE_TOKEN|BLASTO_SECRET)=/m)
+  }
+  for (const invalid of ['CORE_SECRET_KEY=','BLASTO_NODE_TOKEN=local.local.'+'b'.repeat(64)])
+    assert.throws(()=>stackSettings([...old,invalid].join('\n')),/stackFailed/)
+})
+
 test('Core and application services match the local Compose contract',()=>{
   const {services} = manifest(config({tls:true},{}))
   assert.deepEqual(services.core.ports,['127.0.0.1:8765:8765'])
   assert.equal(services.core.image,'blastoinc/core:${BLASTO_TAG:-latest}')
   const env = services.core.environment
   assert.equal(env.BLASTO_LOCAL_MODE,'true')
-  for (const key of ['FOREMAN_SECRET_KEY','FOREMAN_NODE_TOKEN','LICENSE_ED25519_PUBLIC_KEY','ADMIN_PUBLIC_URL'])
+  const auth = require('../spec/service.json').localStack.authorization
+  assert.equal(env[auth.secretKey],'${CORE_SECRET_KEY:?Missing local secret}')
+  assert.equal(env[auth.workerToken],'${BLASTO_NODE_TOKEN:-}')
+  assert.equal(env[auth.apiToken],'${CORE_API_TOKEN:-${FOREMAN_API_TOKEN:-}}')
+  assert.equal(env.FOREMAN_SECRET_KEY,env.CORE_SECRET_KEY)
+  assert.equal(env.FOREMAN_NODE_TOKEN,env.BLASTO_NODE_TOKEN)
+  assert.equal(env.FOREMAN_API_TOKEN,env.CORE_API_TOKEN)
+  for (const key of ['LICENSE_ED25519_PUBLIC_KEY','ADMIN_PUBLIC_URL'])
     assert.ok(env[key].includes(key))
   for (const [i,name] of ['admin','bots','pulse','command-center','vibe'].entries()) {
     const app = services[name]
@@ -53,7 +99,8 @@ test('local workers share the Core command and token',()=>{
   assert.deepEqual(worker.profiles,['worker'])
   assert.equal(worker.network_mode,'service:core')
   assert.deepEqual(worker.command,['worker','--control-plane','http://127.0.0.1:8765','--node-id','local','--execute'])
-  for (const k of ['FOREMAN_NODE_TOKEN','FIREWORKS_API_KEY','AWS_BEARER_TOKEN_BEDROCK','OPENAI_API_KEY'])
+  assert.equal(worker.environment.FOREMAN_NODE_TOKEN,worker.environment.BLASTO_NODE_TOKEN)
+  for (const k of ['BLASTO_NODE_TOKEN','FIREWORKS_API_KEY','AWS_BEARER_TOKEN_BEDROCK','OPENAI_API_KEY'])
     assert.equal(worker.environment[k],'${'+k+':-}')
   assert.deepEqual(hostCommand(9876),['blasto','worker','--control-plane','http://127.0.0.1:9876','--node-id','local','--execute'])
 })

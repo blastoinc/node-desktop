@@ -38,20 +38,27 @@ const workerCommand = port=>['worker','--control-plane','http://127.0.0.1:'+port
 
 const hostCommand = port=>['blasto',...workerCommand(port)]
 
+// Older Core images and host CLIs need the same token as the current worker.
+const nodeTokens = token=>({BLASTO_NODE_TOKEN:token,FOREMAN_NODE_TOKEN:token})
+
 function manifest({tls,core,worker,port}) {
   const image = name=>'blastoinc/'+name+':${BLASTO_TAG:-latest}'
   const pass = names=>Object.fromEntries(names.map(k=>[k,'${'+k+':-}']))
+  const secretKey = '${CORE_SECRET_KEY:?Missing local secret}'
+  const apiToken = '${CORE_API_TOKEN:-${FOREMAN_API_TOKEN:-}}'
+  const tokens = nodeTokens('${BLASTO_NODE_TOKEN:-}')
   const common = {BLASTO_LOCAL_MODE:'true',ADMIN_PUBLIC_URL:'${ADMIN_PUBLIC_URL:-https://admin.blasto.dev}'}
   const domain = tls?'core.localhost':'localhost'
   const services = {
     core:{image:image('core'),ports:['127.0.0.1:'+port+':8765'],environment:{
       ...common,BLASTO_PUBLIC_URL:core,BLASTO_ENABLE_LOCAL_WORKER:String(worker),
-      FOREMAN_SECRET_KEY:'${FOREMAN_SECRET_KEY:?Missing local secret}',
+      CORE_SECRET_KEY:secretKey,FOREMAN_SECRET_KEY:secretKey,
+      CORE_API_TOKEN:apiToken,FOREMAN_API_TOKEN:apiToken,...tokens,
       LICENSE_OFFLINE_GRACE_HOURS:'${LICENSE_OFFLINE_GRACE_HOURS:-72}',
-      ...pass(['FOREMAN_API_TOKEN','FOREMAN_NODE_TOKEN','BLASTO_LICENSE_KEY','LICENSE_ED25519_PUBLIC_KEY','LICENSE_TENANT_ID'])
+      ...pass(['BLASTO_LICENSE_KEY','LICENSE_ED25519_PUBLIC_KEY','LICENSE_TENANT_ID'])
     }},
     worker:{image:image('core-worker'),profiles:['worker'],network_mode:'service:core',depends_on:['core'],
-      command:workerCommand(8765),environment:{BLASTO_LOCAL_MODE:'true',...pass(['FOREMAN_NODE_TOKEN',...aiKeys])}},
+      command:workerCommand(8765),environment:{BLASTO_LOCAL_MODE:'true',...tokens,...pass(aiKeys)}},
     caddy:{image:'caddy:2',profiles:['local-https','public'],ports:['127.0.0.1:80:80','127.0.0.1:443:443'],
       environment:{BLASTO_DOMAIN:domain,TLS_POLICY:'local'},volumes:['./Caddyfile:/etc/caddy/Caddyfile:ro']},
     postgres:{image:'postgres:17',profiles:['postgres'],environment:pass(['POSTGRES_PASSWORD'])},
@@ -109,21 +116,47 @@ function localRequest(dir,url,options) {
   })
 }
 
+const secret = ()=>randomBytes(32).toString('hex')
+
+function stackSettings(previous) {
+  const eol = previous.includes('\r\n') ? '\r\n' : '\n'
+  const lines = previous.split(/\r?\n/)
+  if (lines.at(-1)==='') lines.pop()
+
+  // Keep credentials in place for later .env references. Name priority wins over file order.
+  function migrate(names) {
+    const values = new Map()
+    let first
+    lines.forEach((line,i)=>{
+      const name = names.find(k=>line?.startsWith(k+'='))
+      if (!name) return
+      first ??= i
+      values.set(name,line.slice(name.length+1))
+      lines[i] = null
+    })
+    const source = names.find(name=>values.has(name))
+    let value = values.get(source) ?? secret()
+    if (names[0]==='BLASTO_NODE_TOKEN' && /^[a-f0-9]{64}$/.test(value)) value = 'local.'+value
+    lines[first ?? lines.length] = names[0]+'='+value
+    return value
+  }
+
+  const key = migrate(['CORE_SECRET_KEY','FOREMAN_SECRET_KEY','BLASTO_SECRET'])
+  const token = migrate(['BLASTO_NODE_TOKEN','FOREMAN_NODE_TOKEN'])
+  if (!/^local\.[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(key)) throw Error('stackFailed')
+
+  const settings = lines.filter(line=>line!==null)
+  for (const name of ['POSTGRES_PASSWORD','MINIO_ROOT_PASSWORD']) {
+    if (!settings.some(line=>line.startsWith(name+'='))) settings.push(name+'='+secret())
+  }
+  return {contents:settings.join(eol)+eol,token}
+}
+
 async function install(dir,c,confirm) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700})
   const file = path.join(dir,'.env')
-  const secret = ()=>randomBytes(32).toString('hex')
   const previous = fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
-  const settings = previous.replace(/^BLASTO_SECRET=/m,'FOREMAN_SECRET_KEY=')
-    .replace(/^BLASTO_NODE_TOKEN=/m,'FOREMAN_NODE_TOKEN=local.')
-  const lines = [settings.trimEnd()]
-  for (const key of ['FOREMAN_SECRET_KEY','FOREMAN_NODE_TOKEN','POSTGRES_PASSWORD','MINIO_ROOT_PASSWORD']) {
-    if (!settings.split(/\r?\n/).some(line=>line.startsWith(key+'=')))
-      lines.push(key+'='+(key==='FOREMAN_NODE_TOKEN'?'local.':'')+secret())
-  }
-  const contents = lines.filter(Boolean).join('\n')+'\n'
-  const token = /^FOREMAN_NODE_TOKEN=(local\.[a-f0-9]{64})$/m.exec(contents)?.[1]
-  if (!token || !/^FOREMAN_SECRET_KEY=[a-f0-9]{64}$/m.test(contents)) throw Error('stackFailed')
+  const {contents,token} = stackSettings(previous)
   if (contents !== previous) {
     const temp = file+'.'+secret()
     fs.writeFileSync(temp,contents,{flag:'wx',mode:0o600})
@@ -133,7 +166,8 @@ async function install(dir,c,confirm) {
   fs.writeFileSync(path.join(dir,'Caddyfile'),caddyfile())
   const {DOCKERHUB_USERNAME:user,DOCKERHUB_TOKEN:password} = process.env
   if (user && password) await run('docker',['login','--username',user,'--password-stdin'],dir,password+'\n')
-  const env = {...process.env,COMPOSE_PROFILES:'',FOREMAN_NODE_TOKEN:token}
+  const env = {...process.env,COMPOSE_PROFILES:'',...nodeTokens(token)}
+  delete env.CORE_SECRET_KEY
   delete env.FOREMAN_SECRET_KEY
   await run('docker',[...compose,'--profile','worker','--profile','public','stop','worker','caddy'],dir,'',env)
   await run('docker',[...compose,...(c.tls?['--profile','local-https']:[]),'up','-d','--wait','--remove-orphans'],dir,'',env)
@@ -175,7 +209,7 @@ function executor(dir,p,token,onExit) {
     clearTimeout(timer)
     timer = setTimeout(()=>{ stop(); onExit() },45000)
     if (child) return
-    const env = {...keys(process.env),FOREMAN_NODE_TOKEN:token,BLASTO_LOCAL_MODE:'true'}
+    const env = {...keys(process.env),...nodeTokens(token),BLASTO_LOCAL_MODE:'true'}
     name = 'blasto-local-'+randomBytes(6).toString('hex')
     const [file,...args] = docker ? ['docker',...compose,'--profile','worker','run','--rm','--no-deps','--name',name,
       '-v',p.workspace+':/workspace','worker'] : hostCommand(p.localPort || 8765)
@@ -195,4 +229,4 @@ function executor(dir,p,token,onExit) {
   }
   return {start,stop}
 }
-module.exports = {config,keys,manifest,install,localRequest,executor,hostCommand,caddyfile}
+module.exports = {config,keys,manifest,stackSettings,install,localRequest,executor,hostCommand,caddyfile}

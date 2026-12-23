@@ -1,6 +1,6 @@
 {
   "localStack": "Servicios locales de Docker",
-  "stackHint": "Se requieren Docker Compose y una licencia de Core. Instale la CLI de blasto para utilizar el modo del equipo. El proceso local utiliza sus sesiones de CLI y las claves de IA compatibles. Conecte solo servicios de confianza.",
+  "stackHint": "Se requieren Docker Compose y una licencia de Core. Instale la CLI de blasto para utilizar el modo del equipo. La aplicación conserva las credenciales locales al actualizarse. El proceso local utiliza sus sesiones de CLI y las claves de IA compatibles. Conecte solo servicios de confianza.",
   "localTLS": "Utilizar HTTPS con Caddy y confiar en su autoridad de certificación local",
   "enableWorker": "Registrar e iniciar un proceso de trabajo local de Blasto",
   "hostMode": "CLI y OAuth del equipo",
