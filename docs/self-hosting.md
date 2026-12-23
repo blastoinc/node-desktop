@@ -18,8 +18,14 @@ Desktop uses the local service definitions from Blasto Core #39.
 
 * Install Docker with Compose v2 on the same machine. Use a trusted local Docker daemon and a trusted PATH. Sign in to Docker Hub beforehand or supply DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to Desktop. Login uses standard input and Docker's credential store.
 * Supply BLASTO_LICENSE_KEY and the trusted issuer’s LICENSE_ED25519_PUBLIC_KEY to Core. Core verifies the Ed25519 license and enforces billing. Never supply a signing key.
-* Reserve port 8765 for Core and 8081 through 8085 for Admin, Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT. Desktop generates FOREMAN_SECRET_KEY and a dedicated FOREMAN_NODE_TOKEN for node local.
+* Reserve port 8765 for Core and 8081 through 8085 for Admin, Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT.
 * Install the blasto executable on PATH for host mode. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
+
+## Local credentials
+
+Desktop generates `CORE_SECRET_KEY` and a dedicated `BLASTO_NODE_TOKEN` for node `local` in the stack’s private `.env` file. On upgrade, Desktop keeps the existing values. It checks `CORE_SECRET_KEY` first, then `FOREMAN_SECRET_KEY`, then `BLASTO_SECRET`. It checks `BLASTO_NODE_TOKEN` before `FOREMAN_NODE_TOKEN` and adds the `local.` prefix to older bare tokens. Desktop saves only the current names for these two settings.
+
+To pass an API token to Core, set `CORE_API_TOKEN`. If it is empty or unset, Compose uses `FOREMAN_API_TOKEN`. Core receives the selected value under both names for compatibility with older images.
 
 ## Start and renew
 
