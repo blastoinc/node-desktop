@@ -1,9 +1,54 @@
 # Desktop releases
 
-1. Set the package version and review frozen guides, locale parity and protocol changes. Generate icons with `node scripts/generate-icons.js` and check sources with `node scripts/check-syntax.js`. Include the generated assets in the release commit.
-2. Check the verify and package jobs on GitHub Actions. Download the Blasto-Node artifacts for macOS (arm64 and x64 DMG and ZIP), Windows (x64 NSIS) and Linux (x64 AppImage and deb).
-3. For publishing, configure RELEASE_TOKEN with repository release access. Set MAC_CERTIFICATE, MAC_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID, WIN_CERTIFICATE and WIN_PASSWORD as GitHub secrets. Keep certificates and passwords out of source control.
-4. Push a matching version tag such as `v1.0.0`. The release matrix publishes to a draft with credentials. Manual runs and runs without a release token build artifacts only.
-5. On each target OS check signing where applicable, fresh registration, browser callback on a compatible deployment, both modes, offline help, English and Spanish menus, login startup after signing out, service removal and revocation. Keep the AppImage in a stable location. Confirm both macOS architectures and all assets before publishing the draft.
+1. Set the package version and review frozen guides, locale parity and protocol changes. Generate icons with `node scripts/generate-icons.js` and check sources with `node scripts/check-syntax.js`. Include the generated assets in the release commit and merge it to `main`.
+2. Check the verify and package jobs on GitHub Actions. CI packages are always unsigned.
+3. Configure [code signing](SIGNING.md) once for each platform. Keep certificates, keys and passwords out of source control.
+4. Open **Actions > Desktop release > Run workflow** on `main`.
+
+| Option | Default | Result |
+| --- | --- | --- |
+| **sign** | Off | Signs and verifies every package. Fails if any credential is missing. |
+| **draft_release** | Off | Saves the signed packages and `SHA256SUMS` in a draft GitHub Release named after the package version. Requires **sign**. |
+
+With both options off, the workflow builds unsigned packages as workflow artifacts. Pushing a tag does not start a release.
+
+5. Download the packages for macOS (arm64 and x64 DMG and ZIP), Windows (x64 NSIS) and Linux (x64 AppImage and deb). On each target OS check the signature, fresh registration, browser callback on a compatible deployment, both modes, offline help, English and Spanish menus, login startup after signing out, service removal and revocation. Keep the AppImage in a stable location. Confirm both macOS architectures and all assets.
+6. Publish the draft. This creates the version tag on the commit that was built. Then follow [public downloads](#public-downloads).
 
 For rollback, keep the previous release available, withdraw affected installers and reinstall the previous package. Disable the login service before changing the executable path.
+
+## Public downloads
+
+This repository is private, so customers cannot download from its GitHub Releases. Keep those releases as the internal record of what was built, signed and approved. Never put a GitHub token in a public link or in the app.
+
+There is no public download location for Blasto Node yet. `downloads.blasto.dev` does not resolve and [blasto.dev/node](https://blasto.dev/node/) offers early access without installer links. The recommended path is a public Cloudflare R2 bucket linked from that page:
+
+| Part | Value |
+| --- | --- |
+| Bucket | `blasto-downloads`, used only for public files |
+| Address | `https://downloads.blasto.dev`, connected as the bucket's custom domain |
+| Files | `/node-desktop/v1.0.0/Blasto-Node-1.0.0-arm64.dmg` and so on |
+| Links | `https://blasto.dev/node/` and `https://blasto.dev/es/node/` |
+
+### Set up once
+
+1. In the Cloudflare account that hosts blasto.dev, create the bucket. Under **Settings > Custom Domains**, connect `downloads.blasto.dev`. Leave the `r2.dev` address disabled.
+2. Add download links for each platform to both language versions of the page in `blastoinc/website`. Show the Linux key fingerprint on the page itself, so customers can check the key against a second source.
+
+### Publish a version
+
+Do this only after the GitHub Release is approved. Upload the exact files from that release. Never rebuild or upload unsigned packages.
+
+```sh
+version=1.0.0
+mkdir release && cd release
+gh release download "v$version" --repo blastoinc/node-desktop
+sha256sum -c SHA256SUMS
+for file in *.dmg *.zip *.exe *.AppImage *.deb *.asc SHA256SUMS; do
+  npx wrangler r2 object put "blasto-downloads/node-desktop/v$version/$file" --file "$file" --remote
+done
+```
+
+Download each public file again, compare it with `SHA256SUMS` and check its signature. Then update the links on blasto.dev. Never replace a file in a published version. Release a new version instead. To withdraw a version, first point the links to the previous one, then delete the affected files and purge them from the Cloudflare cache.
+
+The app does not check for updates. The `latest*.yml` and `.blockmap` files stay in the internal release and are not uploaded.
