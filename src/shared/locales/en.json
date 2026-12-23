@@ -1,6 +1,6 @@
 {
   "localStack": "Local Docker stack",
-  "stackHint": "Requires Docker Compose and a licensed Core. The host worker uses your CLI sessions and supported AI keys. Only connect trusted services.",
+  "stackHint": "Requires Docker Compose and a licensed Core. Install the blasto CLI for host mode. The host worker uses your CLI sessions and supported AI keys. Only connect trusted services.",
   "localTLS": "Use HTTPS with Caddy and trust its local certificate authority",
   "enableWorker": "Register and start a local Blasto worker",
   "hostMode": "Host CLI and OAuth",

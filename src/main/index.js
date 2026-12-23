@@ -37,7 +37,7 @@ async function installStack(value) {
       buttons:[t.trustCA,t.cancelTrust],defaultId:1,cancelId:1})
     return answer.response===0
   })
-  await shell.openExternal(c.core)
+  await shell.openExternal(c.tls?c.core:'http://localhost:8084')
   if (!c.worker) {
     if (existing.localMode) {
       delete existing.localMode
@@ -47,8 +47,8 @@ async function installStack(value) {
   }
   const workspace = path.join(stackDir,'workspace')
   require('node:fs').mkdirSync(workspace,{recursive:true,mode:0o700})
-  const p = {...existing,core:c.core,workspace,localMode:c.mode,
-    providers:['claude','codex','gemini','xai','openai','anthropic',...Object.keys(stack.keys(process.env)).map(k=>k.slice(0,-8).toLowerCase())]}
+  const p = {...existing,node_id:'local',localPort:c.port,core:c.core,workspace,localMode:c.mode,
+    providers:['claude','codex','gemini','xai','openai','anthropic',...Object.keys(stack.keys(process.env)).map(k=>k==='AWS_BEARER_TOKEN_BEDROCK'?'bedrock':k.slice(0,-8).toLowerCase())]}
   p.providers = [...new Set(p.providers)]
   await client.register(token,p)
   auth.pending = null
@@ -93,7 +93,7 @@ function validate(input) {
   if (role === 'worker') {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
     if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')
-    return {...p,workspace,providers,localMode:store.current.localMode}
+    return {...p,workspace,providers,localPort:store.current.localPort,localMode:store.current.localMode}
   }
   if (!Object.hasOwn(defaults,backend)) throw Error('invalid')
   return {...p,backend,endpoint:normalizeUrl(input.endpoint,true)}

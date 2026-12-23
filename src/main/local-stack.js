@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const {spawn} = require('node:child_process')
-const {randomBytes,createPublicKey,verify,X509Certificate} = require('node:crypto')
+const {randomBytes,X509Certificate} = require('node:crypto')
 const {setTimeout:wait} = require('node:timers/promises')
 const {CoreClient} = require('./core-client')
 
@@ -10,13 +10,17 @@ function config(input={},env=process.env) {
   const worker = input.worker ?? true
   const tls = input.tls ?? (env.BLASTO_LOCAL_TLS === 'true')
   if (!['host','docker'].includes(mode) || typeof worker !== 'boolean' || typeof tls !== 'boolean') throw Error('invalid')
-  return {mode,tls,worker:worker && env.BLASTO_ENABLE_LOCAL_WORKER !== 'false',
-    core:tls?'https://core.localhost':'http://localhost'}
+  const port = Number(env.BLASTO_PORT || 8765)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('invalid')
+  return {port,mode,tls,worker:worker && env.BLASTO_ENABLE_LOCAL_WORKER !== 'false',
+    core:tls?'https://core.localhost':'http://localhost:'+port}
 }
 
+const aiKeys = ['ANTHROPIC','OPENAI','XAI','GEMINI','GOOGLE','OPENROUTER','MISTRAL',
+  'TOGETHER','FIREWORKS','AZURE_OPENAI','GROQ','DEEPSEEK'].map(k=>k+'_API_KEY').concat('AWS_BEARER_TOKEN_BEDROCK')
+
 function keys(env) {
-  return Object.fromEntries(Object.entries(env).filter(([name])=>
-    /^(ANTHROPIC|OPENAI|XAI|GEMINI|GOOGLE|GROQ|MISTRAL|COHERE|DEEPSEEK|OPENROUTER|AZURE_OPENAI|TOGETHER|PERPLEXITY)_API_KEY$/.test(name)))
+  return Object.fromEntries(aiKeys.filter(k=>env[k] !== undefined).map(k=>[k,env[k]]))
 }
 
 function run(file,args,cwd,input='',env=process.env) {
@@ -29,22 +33,53 @@ function run(file,args,cwd,input='',env=process.env) {
   })
 }
 
-function manifest({tls,core}) {
-  return {services:{
-    core:{image:'blastoinc/core:latest',environment:{
-      BLASTO_LOCAL_MODE:String(!tls),BLASTO_PUBLIC_URL:core,BLASTO_SECRET:null,
-      BLASTO_NODE_TOKEN:null,BLASTO_LICENSE_KEY:null
-    },volumes:['core-data:/data']},
-    console:{image:'blastoinc/command-center:latest',environment:{BLASTO_CORE_URL:core}},
-    gateway:{image:'caddy:2',ports:[tls?'127.0.0.1:443:443':'127.0.0.1:80:80'],
-      volumes:['./Caddyfile:/etc/caddy/Caddyfile:ro','certs:/data']}
-  },volumes:{'core-data':{},certs:{}},networks:{default:{name:'blasto-local'}}}
+const compose = ['compose','-p','blasto-local','-f','compose.json']
+const workerCommand = port=>['worker','--control-plane','http://127.0.0.1:'+port,'--node-id','local','--execute']
+
+const hostCommand = port=>['blasto',...workerCommand(port)]
+
+function manifest({tls,core,worker,port}) {
+  const image = name=>'blastoinc/'+name+':${BLASTO_TAG:-latest}'
+  const pass = names=>Object.fromEntries(names.map(k=>[k,'${'+k+':-}']))
+  const common = {BLASTO_LOCAL_MODE:'true',ADMIN_PUBLIC_URL:'${ADMIN_PUBLIC_URL:-https://admin.blasto.dev}'}
+  const domain = tls?'core.localhost':'localhost'
+  const services = {
+    core:{image:image('core'),ports:['127.0.0.1:'+port+':8765'],environment:{
+      ...common,BLASTO_PUBLIC_URL:core,BLASTO_ENABLE_LOCAL_WORKER:String(worker),
+      FOREMAN_SECRET_KEY:'${FOREMAN_SECRET_KEY:?Missing local secret}',
+      LICENSE_OFFLINE_GRACE_HOURS:'${LICENSE_OFFLINE_GRACE_HOURS:-72}',
+      ...pass(['FOREMAN_API_TOKEN','FOREMAN_NODE_TOKEN','BLASTO_LICENSE_KEY','LICENSE_ED25519_PUBLIC_KEY','LICENSE_TENANT_ID'])
+    }},
+    worker:{image:image('core-worker'),profiles:['worker'],network_mode:'service:core',depends_on:['core'],
+      command:workerCommand(8765),environment:{BLASTO_LOCAL_MODE:'true',...pass(['FOREMAN_NODE_TOKEN',...aiKeys])}},
+    caddy:{image:'caddy:2',profiles:['local-https','public'],ports:['127.0.0.1:80:80','127.0.0.1:443:443'],
+      environment:{BLASTO_DOMAIN:domain,TLS_POLICY:'local'},volumes:['./Caddyfile:/etc/caddy/Caddyfile:ro']},
+    postgres:{image:'postgres:17',profiles:['postgres'],environment:pass(['POSTGRES_PASSWORD'])},
+    minio:{image:'minio/minio',profiles:['minio'],command:'server /data',environment:pass(['MINIO_ROOT_PASSWORD'])}
+  }
+  const apps = ['admin','bots','pulse','command-center','vibe']
+  apps.forEach((name,i)=>{
+    services[name] = {image:image(name),depends_on:['core'],ports:['127.0.0.1:'+(8081+i)+':8080'],
+      environment:{...common,PORT:'8080',CORE_URL:'http://core:8765',CORE_PUBLIC_URL:core,BLASTO_DOMAIN:domain}}
+  })
+  const volumes = {}
+  for (const [name,service] of Object.entries(services)) {
+    const postgres = name==='postgres'
+    if (!postgres && name!=='minio') service.restart = 'unless-stopped'
+    volumes[name+'-data'] = {}
+    service.volumes = [...(service.volumes || []),name+'-data:'+(postgres?'/var/lib/postgresql/data':'/data')]
+  }
+  return {services,volumes}
+}
+
+function caddyfile() {
+  return 'https://core.localhost {\n  tls internal\n  reverse_proxy /api/* core:8765\n  reverse_proxy command-center:8080\n}\n'
 }
 
 async function trust(dir,confirm) {
   const file = path.join(dir,'candidate.crt')
-  await run('docker',['compose','-p','blasto-local','-f','compose.json','cp',
-    'gateway:/data/caddy/pki/authorities/local/root.crt',file],dir)
+  await run('docker',[...compose,'--profile','local-https','cp',
+    'caddy:/data/caddy/pki/authorities/local/root.crt',file],dir)
   const cert = new X509Certificate(fs.readFileSync(file))
   if (!cert.ca || !cert.verify(cert.publicKey) || !await confirm(cert.fingerprint256)) throw Error('invalid')
   fs.writeFileSync(file,cert.toString())
@@ -77,21 +112,31 @@ function localRequest(dir,url,options) {
 async function install(dir,c,confirm) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700})
   const file = path.join(dir,'.env')
-  if (!fs.existsSync(file)) {
-    const secret = ()=>randomBytes(32).toString('hex')
-    fs.writeFileSync(file,'BLASTO_SECRET='+secret()+'\nBLASTO_NODE_TOKEN='+secret()+'\n',{flag:'wx',mode:0o600})
+  const secret = ()=>randomBytes(32).toString('hex')
+  const previous = fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
+  const settings = previous.replace(/^BLASTO_SECRET=/m,'FOREMAN_SECRET_KEY=')
+    .replace(/^BLASTO_NODE_TOKEN=/m,'FOREMAN_NODE_TOKEN=local.')
+  const lines = [settings.trimEnd()]
+  for (const key of ['FOREMAN_SECRET_KEY','FOREMAN_NODE_TOKEN','POSTGRES_PASSWORD','MINIO_ROOT_PASSWORD']) {
+    if (!settings.split(/\r?\n/).some(line=>line.startsWith(key+'=')))
+      lines.push(key+'='+(key==='FOREMAN_NODE_TOKEN'?'local.':'')+secret())
   }
-  const secrets = fs.readFileSync(file,'utf8')
-  const token = /^BLASTO_NODE_TOKEN=([a-f0-9]{64})$/m.exec(secrets)?.[1]
-  const secret = /^BLASTO_SECRET=([a-f0-9]{64})$/m.exec(secrets)?.[1]
-  if (!token || !secret) throw Error('stackFailed')
+  const contents = lines.filter(Boolean).join('\n')+'\n'
+  const token = /^FOREMAN_NODE_TOKEN=(local\.[a-f0-9]{64})$/m.exec(contents)?.[1]
+  if (!token || !/^FOREMAN_SECRET_KEY=[a-f0-9]{64}$/m.test(contents)) throw Error('stackFailed')
+  if (contents !== previous) {
+    const temp = file+'.'+secret()
+    fs.writeFileSync(temp,contents,{flag:'wx',mode:0o600})
+    fs.renameSync(temp,file)
+  }
   fs.writeFileSync(path.join(dir,'compose.json'),JSON.stringify(manifest(c),null,2))
-  fs.writeFileSync(path.join(dir,'Caddyfile'),c.core+' {\n'+(c.tls?'  tls internal\n':'')+
-    '  reverse_proxy /api/* core:8080\n  reverse_proxy console:80\n}\n')
+  fs.writeFileSync(path.join(dir,'Caddyfile'),caddyfile())
   const {DOCKERHUB_USERNAME:user,DOCKERHUB_TOKEN:password} = process.env
   if (user && password) await run('docker',['login','--username',user,'--password-stdin'],dir,password+'\n')
-  await run('docker',['compose','-p','blasto-local','-f','compose.json','up','-d','--wait'],dir,'',
-    {...process.env,BLASTO_SECRET:secret,BLASTO_NODE_TOKEN:token})
+  const env = {...process.env,COMPOSE_PROFILES:'',FOREMAN_NODE_TOKEN:token}
+  delete env.FOREMAN_SECRET_KEY
+  await run('docker',[...compose,'--profile','worker','--profile','public','stop','worker','caddy'],dir,'',env)
+  await run('docker',[...compose,...(c.tls?['--profile','local-https']:[]),'up','-d','--wait','--remove-orphans'],dir,'',env)
   if (c.tls) await trust(dir,confirm)
   const client = new CoreClient(c.core,localRequest.bind(null,dir))
   for (let i=0;i<60;i++) {
@@ -103,18 +148,6 @@ async function install(dir,c,confirm) {
   }
 }
 
-
-// Only managed executors require this additive heartbeat field.
-function authorize(grant,id,pem,now=Date.now()) {
-  const key = createPublicKey(pem)
-  const payload = Buffer.from(grant.payload,'base64url')
-  if (key.asymmetricKeyType !== 'ed25519' ||
-      !verify(null,payload,key,Buffer.from(grant.signature,'base64url'))) throw Error('license')
-  const claims = JSON.parse(payload.toString())
-  if (claims.status !== 'active' || claims.node_id !== id || claims.aud !== 'blasto-worker' ||
-      !Number.isSafeInteger(claims.exp) || claims.exp*1000 <= now) throw Error('license')
-  return Math.min(45000,claims.exp*1000-now)
-}
 
 function executor(dir,p,token,onExit) {
   let child,timer
@@ -138,22 +171,19 @@ function executor(dir,p,token,onExit) {
     }
     current.kill('SIGKILL')
   }
-  function start(result) {
-    const ttl = authorize(result.worker_grant,p.node_id,process.env.BLASTO_LICENSE_PUBLIC_KEY)
+  function start() {
     clearTimeout(timer)
-    timer = setTimeout(()=>{ stop(); onExit() },ttl)
+    timer = setTimeout(()=>{ stop(); onExit() },45000)
     if (child) return
-    const env = {...keys(process.env),BLASTO_NODE_TOKEN:token,BLASTO_NODE_ID:p.node_id,
-      BLASTO_CORE_URL:docker?'http://core:8080':p.core,BLASTO_WORKSPACE:docker?'/workspace':p.workspace,
-      BLASTO_LICENSE_PUBLIC_KEY:process.env.BLASTO_LICENSE_PUBLIC_KEY}
-    if (!docker && p.core.startsWith('https:')) env.NODE_EXTRA_CA_CERTS = path.join(dir,'root.crt')
-    name = 'blasto-'+p.node_id+'-'+randomBytes(6).toString('hex')
-    const args = docker ? ['run','--rm','--init','--name',name,'--network','blasto-local',
-      '-v',p.workspace+':/workspace',...Object.keys(env).flatMap(k=>['-e',k]),'blastoinc/worker:latest'] : []
+    const env = {...keys(process.env),FOREMAN_NODE_TOKEN:token,BLASTO_LOCAL_MODE:'true'}
+    name = 'blasto-local-'+randomBytes(6).toString('hex')
+    const [file,...args] = docker ? ['docker',...compose,'--profile','worker','run','--rm','--no-deps','--name',name,
+      '-v',p.workspace+':/workspace','worker'] : hostCommand(p.localPort || 8765)
+    if (docker && process.env.BLASTO_TAG) env.BLASTO_TAG = process.env.BLASTO_TAG
     const system = Object.fromEntries(Object.entries(process.env).filter(([k])=>
       /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
-    const proc = child = spawn(docker?'docker':'blasto-worker',args,{
-      cwd:dir,detached:!docker && process.platform!=='win32',env:{...system,...env},stdio:'ignore',windowsHide:true})
+    const proc = child = spawn(file,args,{
+      cwd:docker?dir:p.workspace,detached:!docker && process.platform!=='win32',env:{...system,...env},stdio:'ignore',windowsHide:true})
     const ended = ()=>{
       if (child !== proc) return
       child = null
@@ -165,4 +195,4 @@ function executor(dir,p,token,onExit) {
   }
   return {start,stop}
 }
-module.exports = {config,keys,manifest,install,localRequest,executor,authorize}
+module.exports = {config,keys,manifest,install,localRequest,executor,hostCommand,caddyfile}

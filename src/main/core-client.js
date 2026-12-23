@@ -22,7 +22,7 @@ class CoreClient {
     if (res.status === 402) {
       const body = await res.json().catch(()=>null)
       const detail = body?.error?.code ? body.error : body
-      if (detail?.code === "LICENSE_SUSPENDED" && (detail.status ?? body.status) === "suspended_unpaid") {
+      if (detail?.code === "LICENSE_SUSPENDED") {
         const error = Object.assign(Error("billingLocked"),{code:detail.code,base:this.base})
         try {
           const url = new URL(detail.renewUrl ?? body.renewUrl)

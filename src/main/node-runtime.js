@@ -55,7 +55,7 @@ class Runtime {
           metrics.active_jobs = activeJobs
         }
         delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
-        executor?.start(result)
+        executor?.start()
         this.billing = null
         this.last = Date.now()
         this.status = 'connected'
