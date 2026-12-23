@@ -3,6 +3,8 @@ productName: "Blasto Node"
 asar: true
 files:
   - src/**/*
+  - "!**/*.map"
+  - LICENSE
   - assets/*.png
   - package.json
 icon: build/icon.png

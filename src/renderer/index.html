@@ -13,16 +13,23 @@
 <div class="grow"></div><button id="theme"></button><select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
 <aside><nav><button data-view="dashboard" data-t="dashboard"></button><button data-view="setup" data-t="setup"></button><button data-view="settings" data-t="settings"></button><button data-view="docs" data-t="docs"></button><button data-view="help" data-t="help"></button></nav></aside>
 <main hidden>
+<section id="billing" role="alert" hidden><p data-t="billingLocked"></p><button id="renew" data-t="renew"></button> <button id="recheck" data-t="recheck"></button></section>
 <div class="row"><h1 id="heading"></h1><b id="badge"></b></div>
 <p id="warning" data-t="session"></p>
 <div id="steps"><div>1 · <span data-t="mode"></span></div><div>2 · <span data-t="connect"></span></div><div>3 · <span data-t="finish"></span></div></div>
 <section id="config">
+<details id="localStack"><summary data-t="localStack"></summary>
+<p data-t="stackHint"></p>
+<label><input type="checkbox" id="tls"><span data-t="localTLS"></span></label>
+<label><input type="checkbox" id="enableWorker"><span data-t="enableWorker"></span></label>
+<select id="workerMode"><option value="host" data-t="hostMode"></option><option value="docker" data-t="dockerMode"></option></select>
+<button id="launchStack" data-t="launchStack"></button></details>
 <div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button></div>
 <p data-t="switchHint"></p>
 <div id="ai">
 <div class="grid"><label><span data-t="backend"></span><select id="backend"><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="llamacpp">llama.cpp</option><option value="openai_compatible">OpenAI Compatible</option></select></label><label><span data-t="endpoint"></span><input id="endpoint" type="url" autocomplete="off"></label></div>
 <div class="row"><button id="detect" data-t="detect" class=""></button><button id="probe" data-t="probe" class=""></button></div>
-<p><span data-t="models"></span> · <output id="found">—</output></p>
+<p><span data-t="models"></span> · <output id="found">-</output></p>
 </div>
 <div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label></div>
 <div class="grid"><label><span data-t="labels"></span><input id="labels" type="text" autocomplete="off"></label><label><span data-t="concurrency"></span><input id="concurrency" type="number" autocomplete="off"></label></div>

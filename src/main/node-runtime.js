@@ -19,13 +19,23 @@ class Runtime {
     if (this.logs.length > 250) this.logs.shift()
     this.push()
   }
+  lock(error) {
+    this.billing = error
+    this.stop()
+    this.status = "billingLocked"
+    this.log("billingLocked","error")
+  }
   stop() {
+    this.executor?.stop()
+    this.executor = null
     clearTimeout(this.timer)
     this.generation++
     this.status = 'stopped'
     this.log('stopped')
   }
-  start(client,p,token) {
+  start(client,p,token,executor) {
+    this.executor?.stop()
+    this.executor = executor
     clearTimeout(this.timer)
     const generation = ++this.generation
     this.status = 'starting'
@@ -45,12 +55,19 @@ class Runtime {
           metrics.active_jobs = activeJobs
         }
         delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
+        executor?.start()
+        this.billing = null
         this.last = Date.now()
         this.status = 'connected'
         this.log('heartbeat')
         if (metrics.reachable === false) this.log('offline','warn')
       } catch (err) {
         if (generation !== this.generation) return
+        executor?.stop()
+        if (err.code === "LICENSE_SUSPENDED") {
+          this.lock(err)
+          return
+        }
         this.status = 'error'
         this.log('failed','error')
         if (['401','403'].includes(err.message)) return

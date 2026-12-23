@@ -1,3 +1,5 @@
 # Blasto Node
 
 Follow [AGENTS.md](AGENTS.md) and the v5 contracts in spec. Preserve the warm light and dark palettes and support English and Spanish across the tray, menu and renderer. Use the release workflow described in [DESKTOP_RELEASE.md](docs/DESKTOP_RELEASE.md).
+
+Keep local installation additive to v1. Require Ed25519 authorization before managed execution. Stop on billing suspension, retain customer data and keep credentials in the main process. Follow [self-hosting](docs/self-hosting.md) and keep both locales and frozen guides aligned with formal usted Spanish and no em dashes. Leave tests, installs and packaging to GitHub Actions.

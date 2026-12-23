@@ -19,6 +19,18 @@ class CoreClient {
       method:data ? 'POST':'GET', headers, body:JSON.stringify(data),
       redirect:'error', signal:AbortSignal.timeout(12000)
     })
+    if (res.status === 402) {
+      const body = await res.json().catch(()=>null)
+      const detail = body?.error?.code ? body.error : body
+      if (detail?.code === "LICENSE_SUSPENDED") {
+        const error = Object.assign(Error("billingLocked"),{code:detail.code,base:this.base})
+        try {
+          const url = new URL(detail.renewUrl ?? body.renewUrl)
+          if (url.protocol === "https:" && !url.username && !url.password) error.renewUrl = url.href
+        } catch {}
+        throw error
+      }
+    }
     if (!res.ok) throw Error(String(res.status))
     const result = res.status === 204 ? {} : await res.json()
     if (!result || typeof result !== 'object' || result.ok === false) throw Error('response')
@@ -26,6 +38,8 @@ class CoreClient {
   }
   async discover() {
     const results = await Promise.allSettled(['capabilities','health'].map(path => this.call(path)))
+    const suspended = results.find(r=>r.reason?.code === "LICENSE_SUSPENDED")
+    if (suspended) throw suspended.reason
     if (results.every(r => r.status === 'rejected')) throw results[1].reason
     return {capabilities:results[0].value, health:results[1].value}
   }

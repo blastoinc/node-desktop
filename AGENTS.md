@@ -5,3 +5,5 @@ Keep Electron isolated and sandboxed. Limit privileged work to validated main-pr
 Use CommonJS and built-in Node APIs. Update both locales, frozen guides and v5 specifications together. Keep guide identifiers stable and preserve placeholder counts. Include unit tests for changes to the wire contract or native service definitions.
 
 Only generate icons and check syntax locally. Dependency installation, tests and packaging run on GitHub Actions.
+
+Keep local installation additive to v1. Require Ed25519 authorization before managed execution. Stop on billing suspension, retain customer data and keep credentials in the main process. Follow [self-hosting](docs/self-hosting.md) and keep both locales and frozen guides aligned with formal usted Spanish and no em dashes. Leave tests, installs and packaging to GitHub Actions.
