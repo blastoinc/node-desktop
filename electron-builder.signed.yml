@@ -1,0 +1,9 @@
+extends: electron-builder.yml
+forceCodeSigning: true
+mac:
+  notarize: true
+win:
+  signtoolOptions:
+    sign: ./scripts/windows-signing.js
+    signingHashAlgorithms: [sha256]
+afterAllArtifactBuild: ./scripts/sign-linux.js
