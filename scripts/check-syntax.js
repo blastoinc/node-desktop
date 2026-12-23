@@ -8,7 +8,7 @@ const legacyCoreKeys = /\b(?:FOREMAN_SECRET_KEY|FOREMAN_NODE_TOKEN|FOREMAN_API_T
 
 function check(dir, syntax = true) {
   for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
-    if (['.git','node_modules','dist'].includes(entry.name) || entry.isSymbolicLink()) continue
+    if (['.git','node_modules','dist','dist-app'].includes(entry.name) || entry.isSymbolicLink()) continue
     const file = path.join(dir, entry.name)
     if (entry.isDirectory()) check(file, syntax)
     else {

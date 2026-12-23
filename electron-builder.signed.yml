@@ -1,3 +1,4 @@
+# Inherits the compiled-only files and entry point.
 extends: electron-builder.yml
 forceCodeSigning: true
 mac:

@@ -1,0 +1,98 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const yaml = require('yaml')
+const verify = require('../scripts/verify-compiled')
+const paths = require('../src/main/paths')
+
+const app = {
+  'main.js':'const e=require("electron"),f=require("node:fs");',
+  'preload/index.js':'const e=require("electron");',
+  'renderer/app.js':'(()=>{})();','renderer/index.html':'<!doctype html>','renderer/styles.css':'body{margin:0}'
+}
+const packaged = {
+  ...Object.fromEntries(Object.entries(app).map(([name,text])=>['dist-app/' + name,text])),
+  'assets/icon-256.png':'png',LICENSE:'license','package.json':'{"main":"dist-app/main.js"}'
+}
+function temp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'compiled-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  return dir
+}
+function write(dir,files) {
+  for (const [name,text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true})
+    fs.writeFileSync(path.join(dir,name),text)
+  }
+}
+function asar(files) {
+  const header = {files:{}}
+  let offset = 0
+  for (const [name,text] of Object.entries(files)) {
+    const parts = name.split('/')
+    const last = parts.pop()
+    let node = header
+    for (const part of parts) node = node.files[part] ??= {files:{}}
+    node.files[last] = {size:Buffer.byteLength(text),offset:String(offset)}
+    offset += Buffer.byteLength(text)
+  }
+  const json = Buffer.from(JSON.stringify(header))
+  const padded = Math.ceil(json.length / 4) * 4
+  const head = Buffer.alloc(16 + padded)
+  ;[4,padded + 8,padded + 4,json.length].forEach((value,i)=>head.writeUInt32LE(value,i * 4))
+  json.copy(head,16)
+  return Buffer.concat([head,Buffer.from(Object.values(files).join(''))])
+}
+
+test('compiled folder rejects source, maps, missing files and external packages',t=>{
+  const run = files=>{
+    const dir = temp(t)
+    write(dir,files)
+    return verify('--dir',dir)
+  }
+  run(app)
+  assert.throws(()=>run({...app,'src/main.js':''}),/Raw source: dist-app\/src\/main\.js/)
+  assert.throws(()=>run({...app,'main.js.map':'{}'}),/Raw source/)
+  assert.throws(()=>run({...app,'renderer/app.js':'//# sourceMappingURL=app.js.map'}),/Source map reference/)
+  assert.throws(()=>run({...app,'main.js':'require("electron-updater")'}),/Unbundled dependency: electron-updater/)
+  const {'main.js':_,...missing} = app
+  assert.throws(()=>run(missing),/Missing: dist-app\/main\.js/)
+})
+
+test('every packaged archive contains only compiled output',t=>{
+  const dir = temp(t)
+  assert.throws(()=>verify('--asar',dir),/No app\.asar/)
+  write(dir,{'mac/app.asar':asar(packaged),'mac-arm64/app.asar':asar(packaged)})
+  assert.equal(verify('--asar',dir).length,2)
+  for (const name of ['src/main/index.js','test/a.js','spec/service.json','scripts/a.js','a.py','a.ts'])
+    assert.throws(()=>{
+      write(dir,{'mac/app.asar':asar({...packaged,[name]:''})})
+      verify('--asar',dir)
+    },/Raw source/)
+  write(dir,{'mac/app.asar':asar({...packaged,'node_modules/a/index.js':''})})
+  assert.throws(()=>verify('--asar',dir),/Unexpected file/)
+  write(dir,{'mac/app.asar':asar({...packaged,'package.json':'{"main":"src/main/index.js"}'})})
+  assert.throws(()=>verify('--asar',path.join(dir,'mac/app.asar')),/does not start/)
+})
+
+test('packaging uses the bundle while development uses source',()=>{
+  const read = file=>yaml.parse(fs.readFileSync(file,'utf8'))
+  const base = read('electron-builder.yml')
+  const signed = read('electron-builder.signed.yml')
+  assert.equal(base.extraMetadata.main,'dist-app/main.js')
+  assert.deepEqual(base.files.filter(file=>!file.startsWith('!')),['dist-app/**/*','LICENSE','assets/*.png','package.json'])
+  assert.equal(signed.extends,'electron-builder.yml')
+  assert.equal(signed.files,undefined)
+  assert.equal(signed.extraMetadata,undefined)
+  const {main,scripts} = require('../package.json')
+  assert.equal(main,'src/main/index.js')
+  for (const name of ['build','build:signed']) assert.match(scripts[name],/node scripts\/bundle-app\.js && electron-builder/)
+  for (const file of [paths.page,paths.preload,paths.asset('tray-icon.png'),paths.asset('icon-256.png')]) assert.ok(fs.existsSync(file),file)
+  for (const workflow of ['ci','release']) {
+    const steps = read('.github/workflows/' + workflow + '.yml').jobs.package.steps
+    const check = steps.findIndex(step=>step.run === 'node scripts/verify-compiled.js --asar dist')
+    assert.ok(check > 0 && check < steps.findIndex(step=>step.uses?.startsWith('actions/upload-artifact@')))
+  }
+})

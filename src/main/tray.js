@@ -1,9 +1,9 @@
 const {Tray,Menu,nativeImage} = require('electron')
-const path = require('node:path')
+const {asset} = require('./paths')
 let tray
 module.exports = function update(t,status,open,command,quit) {
   if (!tray) {
-    const icon = nativeImage.createFromPath(path.join(__dirname,'../../assets/tray-icon.png'))
+    const icon = nativeImage.createFromPath(asset('tray-icon.png'))
     tray = new Tray(process.platform === 'darwin' ? icon.resize({width:18}) : icon)
     tray.on('click',()=>open('dashboard'))
   }

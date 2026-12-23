@@ -1,12 +1,20 @@
 appId: "dev.blasto.node.desktop"
 productName: "Blasto Node"
 asar: true
+# Customer packages contain compiled output only. The signed configuration inherits these rules.
+extraMetadata:
+  main: dist-app/main.js
 files:
-  - src/**/*
-  - "!**/*.map"
+  - dist-app/**/*
   - LICENSE
   - assets/*.png
   - package.json
+  - "!**/*.map"
+  - "!src/**/*"
+  - "!test/**/*"
+  - "!spec/**/*"
+  - "!scripts/**/*"
+  - "!node_modules/**/*"
 icon: build/icon.png
 artifactName: "Blasto-Node-${version}-${arch}.${ext}"
 protocols:
