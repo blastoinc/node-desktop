@@ -9,3 +9,7 @@ Customer packages contain compiled output only. `scripts/bundle-app.js` builds t
 Only generate icons and check syntax locally. Dependency installation, tests and packaging run on GitHub Actions.
 
 Keep local installation additive to v1. Require Ed25519 authorization before managed execution. Stop on billing suspension, retain customer data and keep credentials in the main process. Follow [self-hosting](docs/self-hosting.md) and keep both locales and frozen guides aligned with formal usted Spanish and no em dashes. Leave tests, installs and packaging to GitHub Actions.
+
+## Core safety
+
+In protected deployments, connections to Blasto Core pass through open-source [core-safety](https://github.com/blastoinc/core-safety). Worker registration and task claims use the fast path. The gateway screens task prompts and reports.

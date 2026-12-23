@@ -2,6 +2,8 @@
 
 ## Existing Core
 
+In protected deployments, connections to Blasto Core pass through open-source [core-safety](https://github.com/blastoinc/core-safety). Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
+
 Enter the trusted base URL in Setup. Workers, Docker, Node, VPS, AWS and Kubernetes deployments use the same v1 endpoints. Keep any base path and omit the final `/api`. Use HTTPS for public hosts. For example, with public DNS and ports 80 and 443 available, a Caddy site can obtain a public certificate automatically. Configure the Let's Encrypt ACME issuer on the server if required.
 
 ```Caddyfile
