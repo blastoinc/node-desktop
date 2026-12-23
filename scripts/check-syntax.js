@@ -14,7 +14,7 @@ function check(dir, syntax = true) {
     else {
       const data = fs.readFileSync(file,'utf8')
       if (banned.test(file + '\n' + data.replace(legacyCoreKeys,''))) throw Error('Legacy branding in ' + file)
-      if (syntax && file.endsWith('.json')) JSON.parse(data)
+      if (syntax && /\.(json|blastospec)$/.test(file)) JSON.parse(data)
       if (syntax && file.endsWith('.js')) execFileSync(process.execPath,['--check',file],{stdio:'inherit'})
     }
   }

@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const {CoreClient,normalizeUrl} = require('../src/main/core-client')
 const {config,keys,manifest,stackSettings,hostCommand,caddyfile} = require('../src/main/local-stack')
 const {Runtime} = require('../src/main/node-runtime')
@@ -71,7 +73,7 @@ test('Core and application services match the local Compose contract',()=>{
   assert.equal(services.core.image,'blastoinc/core:${BLASTO_TAG:-latest}')
   const env = services.core.environment
   assert.equal(env.BLASTO_LOCAL_MODE,'true')
-  const auth = require('../spec/service.json').localStack.authorization
+  const auth = JSON.parse(fs.readFileSync(path.join(__dirname,'../spec/service.blastospec'),'utf8')).localStack.authorization
   assert.equal(env[auth.secretKey],'${CORE_SECRET_KEY:?Missing local secret}')
   assert.equal(env[auth.workerToken],'${BLASTO_NODE_TOKEN:-}')
   assert.equal(env[auth.apiToken],'${CORE_API_TOKEN:-${FOREMAN_API_TOKEN:-}}')

@@ -3,3 +3,5 @@ dist/
 dist-app/
 .DS_Store
 *.log
+
+docs/blastospec-drift.md

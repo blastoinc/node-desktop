@@ -24,5 +24,5 @@
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],
   "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
   "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
-  "i18n":"spec/i18n.json"
+  "i18n":"spec/i18n.blastospec"
 }
