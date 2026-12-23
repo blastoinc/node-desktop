@@ -2,7 +2,7 @@
 
 Keep Electron isolated and sandboxed. Limit privileged work to validated main-process commands. Never log tokens or include secrets in renderer state. Maintain additive compatibility with Blasto Core.
 
-Use CommonJS and built-in Node APIs. Update both locales, frozen guides and v5 specifications together. Keep guide identifiers stable and preserve placeholder counts. Include unit tests for changes to the wire contract or native service definitions.
+Use CommonJS and built-in Node APIs. Update both locales, frozen guides and the BlastoSpec v5 files [spec/service.blastospec](spec/service.blastospec) and [spec/i18n.blastospec](spec/i18n.blastospec) together. Keep guide identifiers stable and preserve placeholder counts. Include unit tests for changes to the wire contract or native service definitions.
 
 Customer packages contain compiled output only. `scripts/bundle-app.js` builds the minified app in `dist-app/`, and `scripts/verify-compiled.js` must pass before any upload. Never ship raw source, source maps, tests, specs, scripts or `node_modules`. Resolve runtime files through `src/main/paths.js` so they work from both `src/` and `dist-app/`.
 

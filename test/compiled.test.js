@@ -66,7 +66,7 @@ test('every packaged archive contains only compiled output',t=>{
   assert.throws(()=>verify('--asar',dir),/No app\.asar/)
   write(dir,{'mac/app.asar':asar(packaged),'mac-arm64/app.asar':asar(packaged)})
   assert.equal(verify('--asar',dir).length,2)
-  for (const name of ['src/main/index.js','test/a.js','spec/service.json','scripts/a.js','a.py','a.ts'])
+  for (const name of ['src/main/index.js','test/a.js','spec/service.blastospec','scripts/a.js','a.py','a.ts'])
     assert.throws(()=>{
       write(dir,{'mac/app.asar':asar({...packaged,[name]:''})})
       verify('--asar',dir)
