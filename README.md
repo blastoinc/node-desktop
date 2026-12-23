@@ -4,7 +4,7 @@ Blasto Node connects a desktop machine to Blasto Core as an AI model server or c
 
 ## Connect a machine
 
-In protected deployments, connections to Blasto Core pass through open-source [core-safety](https://github.com/blastoinc/core-safety). Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
+Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
 
 1. Install the package for your platform. Choose AI Worker Mode and check the discovered models, or choose Regular Compute Node and select a workspace and provider names.
 2. Enter the trusted Core base URL. Use HTTPS for remote servers. Test the connection. Choose an account token to verify and mint a role-specific credential, or paste an unused node join token.

@@ -12,4 +12,4 @@ Keep local installation additive to v1. Require Ed25519 authorization before man
 
 ## Core safety
 
-In protected deployments, connections to Blasto Core pass through open-source [core-safety](https://github.com/blastoinc/core-safety). Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
+Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
