@@ -13,9 +13,10 @@ function Build([string] $Stage, [string[]] $Options) {
     npx --no-install electron-builder --config electron-builder.signed.yml --publish never @Options
     if ($LASTEXITCODE) { throw "The $Stage build failed." }
 }
+# Set-AuthenticodeSignature needs a server that supports the legacy timestamp protocol.
 function Sign([string[]] $Files) {
     foreach ($file in $Files) {
-        $result = Set-AuthenticodeSignature -LiteralPath $file -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer http://timestamp.acs.microsoft.com
+        $result = Set-AuthenticodeSignature -LiteralPath $file -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com
         if ($result.Status -ne 'Valid') { throw "Could not sign ${file}: $($result.StatusMessage)" }
     }
 }
