@@ -1,12 +1,39 @@
 name: Desktop release
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign the packages. Fails if any signing credential is missing.
+        type: boolean
+        default: false
+      draft_release:
+        description: Save the signed packages in a draft GitHub Release. Requires signing.
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  options:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release options
+        env:
+          SIGN: ${{ inputs.sign }}
+          DRAFT: ${{ inputs.draft_release }}
+        run: |
+          if [[ "$DRAFT" == true && "$SIGN" != true ]]; then
+            echo '::error::A draft release requires signing. Select the sign option too.'
+            exit 1
+          fi
+          if [[ "$SIGN" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Signing runs from main only.'
+            exit 1
+          fi
   package:
+    needs: options
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -14,40 +41,118 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run lint:syntax
       - run: npm test
-      - name: Package installers
+      - name: Package unsigned installers
+        if: ${{ !inputs.sign }}
+        run: npm run build
+
+      - name: Package, sign and notarize for macOS
+        if: inputs.sign && runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run build:signed
+      - name: Verify macOS signatures and notarization
+        if: inputs.sign && runner.os == 'macOS'
         shell: bash
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_TOKEN || '' }}
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE || runner.os == 'Windows' && secrets.WIN_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_PASSWORD || runner.os == 'Windows' && secrets.WIN_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [[ -n "$GH_TOKEN" ]]; then
-            [[ "$GITHUB_REF_NAME" == "v$(node -p "require('./package.json').version")" ]]
-            if [[ "$RUNNER_OS" != Linux ]]; then
-              : "${CSC_LINK:?Missing certificate}" "${CSC_KEY_PASSWORD:?Missing signing password}"
-            fi
-            if [[ "$RUNNER_OS" == macOS ]]; then
-              : "${APPLE_ID:?}" "${APPLE_TEAM_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}"
-            fi
-            npm run release
-          else
-            if [[ -z "$CSC_LINK" ]]; then
-              unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD
-            fi
-            npm run build # electron-builder --publish never
-          fi
+          for app in "dist/mac/Blasto Node.app" "dist/mac-arm64/Blasto Node.app"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            details=$(codesign --display --verbose=2 "$app" 2>&1)
+            grep -q '^Authority=Developer ID Application: ' <<< "$details"
+            grep -qx "TeamIdentifier=$APPLE_TEAM_ID" <<< "$details"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          done
+
+      - name: Package and sign for Linux
+        if: inputs.sign && runner.os == 'Linux'
+        env:
+          LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY }}
+          LINUX_GPG_PASSPHRASE: ${{ secrets.LINUX_GPG_PASSPHRASE }}
+          LINUX_GPG_FINGERPRINT: ${{ vars.LINUX_GPG_FINGERPRINT }}
+        run: npm run build:signed
+
+      - name: Package for Windows and collect the files to sign
+        if: inputs.sign && runner.os == 'Windows'
+        env:
+          WINDOWS_SIGNING_STAGE: collect
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERTIFICATE_PROFILE: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGNER_NAME: ${{ secrets.AZURE_SIGNER_NAME }}
+        run: npm run build:signed
+      - name: Log in to Azure
+        if: inputs.sign && runner.os == 'Windows'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        env:
+          AZURE_CORE_OUTPUT: none
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign the app, helper and uninstaller
+        if: inputs.sign && runner.os == 'Windows'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\dist\win-unpacked\Blasto Node.exe
+          files-folder: ${{ github.workspace }}\dist\signing
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+      - name: Build the installer from the signed files
+        if: inputs.sign && runner.os == 'Windows'
+        env:
+          WINDOWS_SIGNING_STAGE: embed
+        run: npx --no-install electron-builder --config electron-builder.signed.yml --publish never --win --prepackaged dist/win-unpacked
+      - name: Sign the installer
+        if: inputs.sign && runner.os == 'Windows'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+      - name: Refresh update metadata and verify Windows signatures
+        if: inputs.sign && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AZURE_SIGNER_NAME: ${{ secrets.AZURE_SIGNER_NAME }}
+        run: |
+          node scripts/windows-signing.js
+          if ($LASTEXITCODE) { throw 'Could not refresh the update metadata.' }
+          ./scripts/verify-windows.ps1
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Blasto-Node-${{ matrix.os }}
+          name: Blasto-Node-${{ matrix.os }}-${{ inputs.sign && 'signed' || 'unsigned' }}
           if-no-files-found: error
           path: |
             dist/*.dmg
@@ -55,5 +160,32 @@ jobs:
             dist/*.exe
             dist/*.AppImage
             dist/*.deb
+            dist/*.asc
             dist/*.blockmap
             dist/latest*.yml
+  draft:
+    if: inputs.draft_release
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Save the signed packages in a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "$tag" <<< "$existing"; then
+            echo "::error::A release for $tag already exists. Update the package version or remove the old draft."
+            exit 1
+          fi
+          (cd release && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Blasto Node ${tag#v}" --generate-notes

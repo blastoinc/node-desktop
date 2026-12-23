@@ -29,12 +29,7 @@ jobs:
       - run: npm run lint:syntax
       - run: npm test
       - name: Package installers
-        shell: bash
-        run: |
-          if [[ -z "$CSC_LINK" ]]; then
-            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD
-          fi
-          npm run build # electron-builder --publish never
+        run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: Blasto-Node-${{ matrix.os }}
@@ -45,3 +40,7 @@ jobs:
             dist/*.exe
             dist/*.AppImage
             dist/*.deb
+      - name: Rehearse the signed Windows build
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        shell: powershell
+        run: ./scripts/rehearse-windows-signing.ps1
