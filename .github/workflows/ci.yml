@@ -13,6 +13,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run lint:syntax
       - run: npm test
+      - name: Bundle and verify compiled output
+        run: node scripts/bundle-app.js && node scripts/verify-compiled.js --dir dist-app
   package:
     needs: verify
     strategy:
@@ -30,6 +32,8 @@ jobs:
       - run: npm test
       - name: Package installers
         run: npm run build
+      - name: Verify that the packages contain compiled output only
+        run: node scripts/verify-compiled.js --asar dist
       - uses: actions/upload-artifact@v4
         with:
           name: Blasto-Node-${{ matrix.os }}

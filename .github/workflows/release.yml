@@ -150,6 +150,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not refresh the update metadata.' }
           ./scripts/verify-windows.ps1
 
+      - name: Verify that the packages contain compiled output only
+        run: node scripts/verify-compiled.js --asar dist
       - uses: actions/upload-artifact@v4
         with:
           name: Blasto-Node-${{ matrix.os }}-${{ inputs.sign && 'signed' || 'unsigned' }}

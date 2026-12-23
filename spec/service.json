@@ -6,6 +6,7 @@
   "repository":"blastoinc/node-desktop",
   "appId":"dev.blasto.node.desktop",
   "platforms":["macOS","Windows","Linux"],
+  "distribution":{"contents":"compiled","entryPoint":"dist-app/main.js","sourceMaps":false},
   "core":{
     "repository":"blastoinc/core",
     "discovery":["/api/capabilities","/api/health"],

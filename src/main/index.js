@@ -11,8 +11,9 @@ const {ask,guides} = require('../shared/help')
 const {search} = require('../shared/bm25')
 const menu = require('./menu')
 const tray = require('./tray')
+const paths = require('./paths')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
-const page = pathToFileURL(path.join(__dirname,'../renderer/index.html')).href
+const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(base,stack.localRequest.bind(null,stackDir))
@@ -221,8 +222,8 @@ async function ready() {
   app.setAsDefaultProtocolClient('blasto-node')
   const background = process.argv.includes('--background')
   win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:!background,
-    icon:path.join(__dirname,'../../assets/icon-256.png'),
-    webPreferences:{preload:path.join(__dirname,'../preload/index.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}})
+    icon:paths.asset('icon-256.png'),
+    webPreferences:{preload:paths.preload,contextIsolation:true,nodeIntegration:false,sandbox:true}})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
