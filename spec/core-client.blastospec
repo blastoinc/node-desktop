@@ -1,0 +1,101 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-core-client",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Normalize Core base URLs and call Blasto Core discovery, account, node and help routes from the desktop main process.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Accept additive Core responses and tolerate missing optional routes such as help.",
+      "Keep request shapes for register, heartbeat and revoke compatible with Core v1.",
+      "Treat HTTP 402 LICENSE_SUSPENDED as a billing lock rather than a generic failure."
+    ]
+  },
+  "architecture": {
+    "boundaries": [
+      "CoreClient lives in the main process and never exposes tokens to the renderer.",
+      "Redirects are errors. Requests time out after 12 seconds.",
+      "Local HTTPS to https://core.localhost uses the stack CA through localRequest."
+    ],
+    "auth": {
+      "mechanisms": ["bearer", "worker_token"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Send Authorization Bearer only when a token is supplied.",
+        "Never put credentials in the Core URL."
+      ]
+    }
+  },
+  "invariants": [
+    {"id": "https-or-loopback", "severity": "must", "rule": "Core URLs must be HTTPS, or HTTP only for localhost, 127.0.0.1 or [::1]. Reject userinfo, port 0, query, fragment, @ and backslash."},
+    {"id": "backend-http", "severity": "must", "rule": "Inference backend URLs may use HTTP on LAN hosts. Core URLs may not."},
+    {"id": "normalize", "severity": "must", "rule": "Trim the input, parse it as a URL, and strip trailing slashes from the href."},
+    {"id": "discover-partial", "severity": "must", "rule": "Discovery calls GET /api/capabilities and GET /api/health together. Succeed if either returns. LICENSE_SUSPENDED on either call fails discovery."},
+    {"id": "json-object", "severity": "must", "rule": "Successful responses must be JSON objects. ok false is a failure. HTTP 204 is an empty object."},
+    {"id": "register-fields", "severity": "must", "rule": "Register sends node_id, role, labels, max_concurrency and capabilities with os, arch and max_concurrency. Model servers also send backend, endpoint, endpoint_url, models and active_requests. Workers send providers and workspace."},
+    {"id": "renew-https", "severity": "must", "rule": "Accept a billing renewUrl only when it is HTTPS without userinfo."}
+  ],
+  "provides": [
+    {
+      "id": "node.core-client.v1",
+      "api_version": "v1",
+      "capabilities": ["url_normalize", "discover", "account_me", "mint_token", "register", "heartbeat", "revoke", "help_ask"],
+      "envelope": {
+        "success_fields": ["result"],
+        "error_fields": ["message", "code"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true, "min_supported_version": "v1"},
+      "endpoints": [
+        {"method": "POST", "path": "/client/normalize", "auth": "none", "notes": "Validate and normalize a Core or backend URL."},
+        {"method": "GET", "path": "/client/discover", "auth": "none", "notes": "Probe Core capabilities and health."},
+        {"method": "POST", "path": "/client/register", "auth": "worker_token", "notes": "Register the current profile with Core."},
+        {"method": "POST", "path": "/client/heartbeat", "auth": "worker_token", "notes": "Send node metrics to Core."},
+        {"method": "POST", "path": "/client/revoke", "auth": "bearer", "notes": "Revoke a node with a management token."}
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "core",
+      "interface": "core.jobs.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "GET", "path": "/api/capabilities"},
+        {"method": "GET", "path": "/api/health"},
+        {"method": "POST", "path": "/api/help/ask", "required_response_fields": ["answer"]}
+      ],
+      "fallback_behavior": "If capabilities is missing, health alone is enough. If help/ask is missing, the desktop answers from bundled guides. LICENSE_SUSPENDED still fails closed."
+    },
+    {
+      "service": "core",
+      "interface": "core.access.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "GET", "path": "/api/auth/me", "required_response_fields": ["authenticated"]}
+      ],
+      "fallback_behavior": "Account minting fails when Core reports authenticated false or omits a string token."
+    },
+    {
+      "service": "core",
+      "interface": "core.workers.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "POST", "path": "/api/nodes/tokens", "required_request_fields": ["role"], "required_response_fields": ["token"]},
+        {"method": "POST", "path": "/api/nodes/register"},
+        {"method": "POST", "path": "/api/nodes/{id}/heartbeat"},
+        {"method": "POST", "path": "/api/nodes/{id}/revoke"}
+      ],
+      "fallback_behavior": "Registration, heartbeat and revoke require a reachable Core. Older deployments keep working when extra response fields appear."
+    }
+  ]
+}

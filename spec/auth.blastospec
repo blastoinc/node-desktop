@@ -1,0 +1,79 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-auth",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Start browser sign-in, accept a single-use blasto-node callback, and mint a role-specific node token from an account token.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep the callback URL blasto-node://auth/callback.",
+      "Desktop SSO deployments must return state and token within five minutes.",
+      "On Core versions that only issue browser sessions, the GUI token option remains available."
+    ]
+  },
+  "architecture": {
+    "auth": {
+      "mechanisms": ["browser-callback", "account-token", "node-join-token"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Pending browser state is 32 random bytes as hex and expires after 300000 milliseconds.",
+        "A callback is consumed once. A mismatched, missing or expired state is ignored.",
+        "The renderer cannot invoke the callback IPC action."
+      ]
+    }
+  },
+  "invariants": [
+    {"id": "callback-shape", "severity": "must", "rule": "Accept only blasto-node://auth/callback? with exactly one state and one token, no fragment, and a token of 1 to 4096 visible ASCII characters."},
+    {"id": "reject-untrusted", "severity": "must", "rule": "Reject https callbacks, auth.evil hosts, other paths, userinfo and duplicate state or token parameters."},
+    {"id": "begin-url", "severity": "must", "rule": "Browser login opens the Core base page with state and redirect_uri blasto-node://auth/callback."},
+    {"id": "mint-role", "severity": "must", "rule": "Minting verifies GET /api/auth/me, then POST /api/nodes/tokens with the selected role. authenticated false is 401. A missing string token is a failure."},
+    {"id": "disconnect-first", "severity": "must", "rule": "Browser sign-in is refused while the current profile already has a token."},
+    {"id": "clear-pending", "severity": "must", "rule": "Selecting a profile, registering, revoking or disconnecting clears pending browser state."}
+  ],
+  "provides": [
+    {
+      "id": "node.auth.v1",
+      "api_version": "v1",
+      "capabilities": ["browser_login", "callback", "mint"],
+      "envelope": {
+        "success_fields": ["profile", "token"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/auth/begin", "auth": "none", "notes": "Create single-use state and return the Core login URL."},
+        {"method": "POST", "path": "/auth/callback", "auth": "none", "notes": "Consume a deep link and return the pending profile with the callback token."},
+        {"method": "POST", "path": "/auth/mint", "auth": "bearer", "notes": "Verify an account token and mint a node token for the profile role."}
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "core",
+      "interface": "core.access.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "GET", "path": "/api/auth/me", "required_response_fields": ["authenticated"]}
+      ],
+      "fallback_behavior": "If browser SSO is unavailable, the user pastes an account token or a node join token."
+    },
+    {
+      "service": "core",
+      "interface": "core.workers.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "POST", "path": "/api/nodes/tokens", "required_request_fields": ["role"], "required_response_fields": ["token"]}
+      ],
+      "fallback_behavior": "A supplied node join token skips minting."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # BlastoSpec enforcement
 
-BlastoSpec files use the `.blastospec` extension by default. The checks also read older `.json` spec files.
+BlastoSpec files use the `.blastospec` extension by default. The checks also read older `.json` spec files. This repository keeps one spec per major module under `spec/`, including `spec/service.blastospec` and `spec/i18n.blastospec`.
 
 `python3 scripts/blastospec_coverage.py` runs these checks:
 

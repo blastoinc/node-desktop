@@ -1,28 +1,54 @@
 {
-  "schema":"blasto.service.v5",
-  "version":5,
-  "id":"node-desktop",
-  "name":"Blasto Node",
-  "repository":"blastoinc/node-desktop",
-  "appId":"dev.blasto.node.desktop",
-  "platforms":["macOS","Windows","Linux"],
-  "distribution":{"contents":"compiled","entryPoint":"dist-app/main.js","sourceMaps":false},
-  "core":{
-    "repository":"blastoinc/core",
-    "discovery":["/api/capabilities","/api/health"],
-    "roles":["model_server","worker"],
-    "routes":["/api/auth/me","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask"],
-    "compatibility":"Accept additive responses and tolerate missing optional routes."
+  "schema": "blasto.service.v5",
+  "version": 5,
+  "id": "node-desktop",
+  "name": "Blasto Node",
+  "repository": "blastoinc/node-desktop",
+  "appId": "dev.blasto.node.desktop",
+  "platforms": ["macOS", "Windows", "Linux"],
+  "distribution": {"contents": "compiled", "entryPoint": "dist-app/main.js", "sourceMaps": false},
+  "core": {
+    "repository": "blastoinc/core",
+    "discovery": ["/api/capabilities", "/api/health"],
+    "roles": ["model_server", "worker"],
+    "routes": ["/api/auth/me", "/api/nodes/tokens", "/api/nodes/register", "/api/nodes/{node_id}/heartbeat", "/api/nodes/{node_id}/revoke", "/api/help/ask"],
+    "compatibility": "Accept additive responses and tolerate missing optional routes."
   },
-  "localStack":{
-    "entryPoints":["stack","--local-stack"],
-    "origins":["http://localhost:8765","https://core.localhost"],
-    "worker":{"default":true,"modes":["host","docker"],"optOut":"BLASTO_ENABLE_LOCAL_WORKER=false"},
-    "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
-    "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
+  "localStack": {
+    "entryPoints": ["stack", "--local-stack"],
+    "origins": ["http://localhost:8765", "https://core.localhost"],
+    "worker": {"default": true, "modes": ["host", "docker"], "optOut": "BLASTO_ENABLE_LOCAL_WORKER=false"},
+    "authorization": {"issuerVerification": "Core", "algorithm": "Ed25519", "publicKey": "LICENSE_ED25519_PUBLIC_KEY", "secretKey": "CORE_SECRET_KEY", "apiToken": "CORE_API_TOKEN", "workerToken": "BLASTO_NODE_TOKEN", "node_id": "local"},
+    "billing": {"http": 402, "code": "LICENSE_SUSPENDED", "optionalStatus": "suspended_unpaid", "renewUrl": "HTTPS", "action": "stop and preserve data"}
   },
-  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],
-  "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
-  "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
-  "i18n":"spec/i18n.blastospec"
+  "desktopCapabilities": ["tray", "loginService", "profiles", "backendDiscovery", "heartbeat", "telemetry", "frozenDocs", "helpAssistant"],
+  "auth": {"callbacks": ["blasto-node://auth/callback"], "state": "single-use", "storage": "safeStorage or session memory"},
+  "deepLinks": {"protocol": "blasto-node://", "routes": ["auth/callback"]},
+  "i18n": "spec/i18n.blastospec",
+  "revision": 2,
+  "purpose": "Connect a desktop machine to Blasto Core as an AI model server or compute worker, with tray control, login services, local stack setup, frozen guides and English and Spanish UI.",
+  "modules": [
+    "spec/core-client.blastospec",
+    "spec/auth.blastospec",
+    "spec/store.blastospec",
+    "spec/runtime.blastospec",
+    "spec/local-stack.blastospec",
+    "spec/backend-probe.blastospec",
+    "spec/service-installer.blastospec",
+    "spec/help.blastospec",
+    "spec/desktop.blastospec",
+    "spec/telemetry.blastospec",
+    "spec/packaging.blastospec",
+    "spec/i18n.blastospec"
+  ],
+  "screens": ["setup", "dashboard", "settings", "docs", "help", "billingLocked", "localStack"],
+  "invariants": [
+    {"id": "electron-sandbox", "severity": "must", "rule": "Keep the renderer sandboxed with contextIsolation true and nodeIntegration false. Privileged work stays in validated main-process commands."},
+    {"id": "credentials-main-process", "severity": "must", "rule": "Keep tokens in the main process. Never log tokens or include secrets in renderer state."},
+    {"id": "additive-core", "severity": "must", "rule": "Maintain additive compatibility with Blasto Core. Accept extra response fields and tolerate missing optional routes."},
+    {"id": "compiled-packages", "severity": "must", "rule": "Customer packages contain compiled output only. Never ship raw source, source maps, tests, specs, scripts or node_modules."},
+    {"id": "ed25519-local", "severity": "must", "rule": "Local installation stays additive to v1. Core verifies the Ed25519 license before managed execution. Never supply a signing key."},
+    {"id": "billing-stop", "severity": "must", "rule": "HTTP 402 with LICENSE_SUSPENDED stops the node, retains customer data and offers an HTTPS renew URL when Core supplies one."},
+    {"id": "core-safety", "severity": "must", "rule": "Open-source core-safety is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests."}
+  ]
 }

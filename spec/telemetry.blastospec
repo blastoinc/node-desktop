@@ -1,0 +1,43 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-telemetry",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Collect host capacity metrics for heartbeats, including CPU, memory, disk, GPU and app version, without collecting secrets.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Heartbeat metrics may gain fields.",
+      "Ordinary profiles report telemetry only. Managed local profiles also run a licensed worker."
+    ]
+  },
+  "invariants": [
+    {"id": "disk-volume", "severity": "must", "rule": "Disk figures come from the workspace volume, or the home directory when no workspace is set."},
+    {"id": "cpu-delta", "severity": "must", "rule": "cpu_percent is the rounded idle delta since the previous sample."},
+    {"id": "gpu", "severity": "should", "rule": "On Apple Silicon report the CPU model. Otherwise query nvidia-smi for name and utilization, or return null."},
+    {"id": "nested-telemetry", "severity": "must", "rule": "Include nested telemetry with disk, memory, cpu_count, uptime, load and collected_at, plus flat cpu, memory, disk, gpu, platform, arch and app_version fields."},
+    {"id": "defaults", "severity": "must", "rule": "Default active_jobs, models and active_requests are empty or zero until the runtime fills them."},
+    {"id": "no-secrets", "severity": "must", "rule": "Telemetry never includes tokens, API keys or .env contents."}
+  ],
+  "provides": [
+    {
+      "id": "node.telemetry.v1",
+      "api_version": "v1",
+      "capabilities": ["host_metrics"],
+      "envelope": {
+        "success_fields": ["telemetry", "cpu_percent", "memory_used_mb", "disk_free_gb"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "GET", "path": "/telemetry/collect", "auth": "none", "notes": "Sample host metrics for the next heartbeat."}
+      ]
+    }
+  ],
+  "consumes": []
+}

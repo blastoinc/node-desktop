@@ -1,17 +1,33 @@
 {
-  "schema":"blasto.i18n.v5",
-  "version":5,
-  "service":"node-desktop",
-  "defaultLanguage":"en",
-  "supportedLanguages":["en","es"],
-  "locales":{"en":"en-US","es":"es-ES"},
-  "negotiation":["savedPreference","app.getLocale()","en"],
-  "surfaces":["setup","localStack","billingLocked","dashboard","settings","menus","tray","logs","docs","help"],
-  "catalog":"src/shared/locales/{language}.json",
-  "placeholder":"{name}",
-  "keyParity":true,
-  "placeholderParity":true,
-  "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",
-  "allowEmpty":false,
-  "dateTime":{"formatter":"Intl.DateTimeFormat","dateStyle":"medium","timeStyle":"medium"}
+  "schema": "blasto.i18n.v5",
+  "version": 5,
+  "service": "node-desktop",
+  "defaultLanguage": "en",
+  "supportedLanguages": ["en", "es"],
+  "locales": {"en": "en-US", "es": "es-ES"},
+  "negotiation": ["savedPreference", "app.getLocale()", "en"],
+  "surfaces": ["setup", "localStack", "billingLocked", "dashboard", "settings", "menus", "tray", "logs", "docs", "help"],
+  "catalog": "src/shared/locales/{language}.json",
+  "placeholder": "{name}",
+  "keyParity": true,
+  "placeholderParity": true,
+  "spanishCopy": "Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",
+  "allowEmpty": false,
+  "dateTime": {"formatter": "Intl.DateTimeFormat", "dateStyle": "medium", "timeStyle": "medium"},
+  "revision": 2,
+  "purpose": "Keep every Blasto Node surface in English and Spanish with matching keys, placeholders and formal usted copy.",
+  "guides": {
+    "english": "src/shared/docs/en.js",
+    "spanish": "src/shared/docs/es.js",
+    "ids": ["getting-started", "ai-worker-mode", "compute-node-mode", "account-connection", "service-security", "troubleshooting"]
+  },
+  "invariants": [
+    {"id": "both-languages", "severity": "must", "rule": "Support English and Spanish across the tray, menu, renderer, logs, guides and help assistant."},
+    {"id": "key-parity", "severity": "must", "rule": "English and Spanish catalogs share the same keys. Values are nonempty. Placeholder counts match."},
+    {"id": "usted", "severity": "must", "rule": "Spanish copy uses plain, neutral Latin American Spanish with formal usted. Do not use em dashes."},
+    {"id": "stable-guides", "severity": "must", "rule": "Keep the six guide identifiers stable and ship matching English and Spanish bodies."},
+    {"id": "negotiation", "severity": "must", "rule": "Resolve language from the saved preference, then app.getLocale() when it starts with es, otherwise English."},
+    {"id": "datetime", "severity": "must", "rule": "Format dates and times with Intl.DateTimeFormat using dateStyle medium and timeStyle medium for the active language."},
+    {"id": "palettes", "severity": "must", "rule": "Preserve the warm light and dark palettes. Light uses background #f7f6f2 and accent #ad4828. Dark uses background #1f1e1d and accent #f29a75."}
+  ]
 }

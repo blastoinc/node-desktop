@@ -1,0 +1,57 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-help",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Search frozen English and Spanish guides with BM25 and answer help questions from Core when connected, otherwise from local excerpts.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep the six guide identifiers stable.",
+      "Help falls back locally when Core is offline or lacks the help route.",
+      "LICENSE_SUSPENDED is not swallowed by the local fallback."
+    ]
+  },
+  "invariants": [
+    {"id": "guide-ids", "severity": "must", "rule": "Ship guides getting-started, ai-worker-mode, compute-node-mode, account-connection, service-security and troubleshooting in English and Spanish with identical IDs."},
+    {"id": "bm25", "severity": "must", "rule": "Tokenize lowercase ASCII after stripping diacritics. Rank title twice plus body. Empty queries return every guide."},
+    {"id": "ask-limit", "severity": "must", "rule": "Questions are sliced to 1000 characters before ask."},
+    {"id": "online-ask", "severity": "must", "rule": "When the node is connected, POST /api/help/ask with question, language, app node-desktop, package version and up to three context_docs."},
+    {"id": "citations", "severity": "must", "rule": "Map Core citations to local guides by id. If none match, cite the context docs."},
+    {"id": "local-fallback", "severity": "must", "rule": "Local answers use the top matching excerpts, mark local true, and cite up to two guides."},
+    {"id": "core-safety", "severity": "must", "rule": "Questions and matched guide text go to the configured Core when connected. core-safety screens those prompts on the Core side."}
+  ],
+  "provides": [
+    {
+      "id": "node.help.v1",
+      "api_version": "v1",
+      "capabilities": ["guide_search", "help_ask", "local_fallback"],
+      "envelope": {
+        "success_fields": ["answer", "citations", "local"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/help/search", "auth": "none", "notes": "Rank frozen guides for a query."},
+        {"method": "POST", "path": "/help/ask", "auth": "none", "notes": "Ask Core or return local excerpts."}
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "core",
+      "interface": "core.jobs.v1",
+      "api_version": "v1",
+      "required_capabilities": ["help_assistant"],
+      "required_endpoints": [
+        {"method": "POST", "path": "/api/help/ask", "required_response_fields": ["answer"]}
+      ],
+      "fallback_behavior": "Missing routes, empty answers and network errors fall back to bundled guides. LICENSE_SUSPENDED still locks the app."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-runtime",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Run the node heartbeat loop, publish metrics, start local execution after a successful heartbeat, and stop on revoke, auth failure or billing suspension.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Heartbeat payloads may gain telemetry fields.",
+      "Missing ttl defaults to 60 seconds.",
+      "lease_ids is optional. When present, active_jobs is its length."
+    ]
+  },
+  "architecture": {
+    "boundaries": [
+      "The runtime never logs tokens.",
+      "A generation counter ignores late heartbeat results after stop or restart.",
+      "Logs keep the latest 250 entries."
+    ]
+  },
+  "invariants": [
+    {"id": "start-status", "severity": "must", "rule": "Start sets status starting, then connected after a successful heartbeat, or error after a failure."},
+    {"id": "interval", "severity": "must", "rule": "The next heartbeat waits min(20000, max(1000, ttl * 333)) milliseconds."},
+    {"id": "revoked", "severity": "must", "rule": "A heartbeat result with revoked true is treated as 403 and stops retries."},
+    {"id": "auth-stop", "severity": "must", "rule": "HTTP 401 or 403 stops the loop without retry."},
+    {"id": "billing-lock", "severity": "must", "rule": "LICENSE_SUSPENDED stops the executor, sets status billingLocked, and does not schedule another heartbeat."},
+    {"id": "executor-after-heartbeat", "severity": "must", "rule": "A local executor starts only after a successful heartbeat and stops on heartbeat failure, revoke or runtime stop."},
+    {"id": "model-sample", "severity": "must", "rule": "Model server heartbeats include a fresh backend probe. Workers skip that probe."},
+    {"id": "offline-warn", "severity": "should", "rule": "If the model backend is unreachable, log offline as a warning while Core remains connected."},
+    {"id": "no-token-logs", "severity": "must", "rule": "Runtime logs contain keys and levels, never tokens."}
+  ],
+  "provides": [
+    {
+      "id": "node.runtime.v1",
+      "api_version": "v1",
+      "capabilities": ["heartbeat_loop", "billing_lock", "bounded_logs"],
+      "envelope": {
+        "success_fields": ["status", "metrics", "last", "logs"],
+        "error_fields": ["status"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/runtime/start", "auth": "worker_token", "notes": "Begin heartbeats for the selected profile."},
+        {"method": "POST", "path": "/runtime/stop", "auth": "none", "notes": "Stop heartbeats and any local executor."}
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "core",
+      "interface": "core.workers.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "POST", "path": "/api/nodes/{id}/heartbeat"}
+      ],
+      "fallback_behavior": "Heartbeat failure marks the node error, stops local execution and retries unless the error is 401, 403 or LICENSE_SUSPENDED."
+    }
+  ]
+}

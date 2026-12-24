@@ -1,0 +1,95 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-local-stack",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Install and run a local Blasto Core Docker stack, optional HTTPS, and a host or Docker worker bound to node local.",
+  "runtime": ["electron-main", "docker-compose", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep local installation additive to v1 Compose services and ports.",
+      "Preserve existing CORE_SECRET_KEY and BLASTO_NODE_TOKEN values on upgrade.",
+      "Accept legacy secret and token names, then save only the current names."
+    ]
+  },
+  "architecture": {
+    "storage": {
+      "durable_backends": ["userData/local-stack"],
+      "blob_backends": [],
+      "worker_local_rules": [
+        "Store compose.json, Caddyfile, a private .env, workspace and the public CA under local-stack.",
+        "Write .env through a temporary file with mode 0600."
+      ]
+    },
+    "auth": {
+      "mechanisms": ["ed25519-license", "node-token"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Core verifies LICENSE_ED25519_PUBLIC_KEY. Desktop never supplies a signing key.",
+        "Managed execution requires a signed worker grant from Core."
+      ]
+    }
+  },
+  "invariants": [
+    {"id": "defaults", "severity": "must", "rule": "Default mode is host, worker true, tls false, port 8765 and core http://localhost:8765. BLASTO_PORT overrides the port. BLASTO_WORKER_MODE=docker selects Docker. BLASTO_LOCAL_TLS=true selects HTTPS."},
+    {"id": "worker-opt-out", "severity": "must", "rule": "BLASTO_ENABLE_LOCAL_WORKER=false disables the local worker even when the UI checkbox is on."},
+    {"id": "loopback-ports", "severity": "must", "rule": "Publish Core on 127.0.0.1 and keep Caddy on 127.0.0.1 ports 80 and 443."},
+    {"id": "compose-project", "severity": "must", "rule": "Use docker compose project blasto-local. Core image is blastoinc/core. Worker image is blastoinc/core-worker. Apps admin, bots, pulse, command-center and vibe bind 8081 through 8085."},
+    {"id": "credentials", "severity": "must", "rule": "Generate CORE_SECRET_KEY as 64 hex characters and BLASTO_NODE_TOKEN as local. plus 64 hex characters. Invalid values fail closed with stackFailed."},
+    {"id": "legacy-names", "severity": "must", "rule": "On upgrade read CORE_SECRET_KEY, then FOREMAN_SECRET_KEY, then BLASTO_SECRET. Read BLASTO_NODE_TOKEN before FOREMAN_NODE_TOKEN. Add the local. prefix to a bare 64 hex token once."},
+    {"id": "api-token", "severity": "must", "rule": "Pass CORE_API_TOKEN to Core. If empty, Compose uses FOREMAN_API_TOKEN. Core receives the value under both names."},
+    {"id": "tls-trust", "severity": "must", "rule": "HTTPS uses Caddy internal TLS for core.localhost. Copy the root CA, require a CA certificate that verifies with its own public key, and ask the user to confirm the SHA-256 fingerprint before trusting it."},
+    {"id": "local-request", "severity": "must", "rule": "Use the stack CA only for origin https://core.localhost. Keep hostname verification. Resolve that host to 127.0.0.1."},
+    {"id": "worker-command", "severity": "must", "rule": "Host and Docker workers use worker --control-plane http://127.0.0.1:PORT --node-id local --execute. Host mode runs the blasto executable."},
+    {"id": "ai-keys", "severity": "must", "rule": "Forward ANTHROPIC, OPENAI, XAI, GEMINI, GOOGLE, OPENROUTER, MISTRAL, TOGETHER, FIREWORKS, AZURE_OPENAI, GROQ and DEEPSEEK API keys, plus AWS_BEARER_TOKEN_BEDROCK."},
+    {"id": "executor-watchdog", "severity": "must", "rule": "Stop the worker if it is not refreshed within 45 seconds, and on revoke, heartbeat failure or quit."},
+    {"id": "disconnect-first", "severity": "must", "rule": "Installing a worker stack while a worker token exists for a different Core requires disconnect first."},
+    {"id": "preserve-data", "severity": "must", "rule": "Billing suspension and stack stop do not delete volumes or profiles."},
+    {"id": "caddyfile", "severity": "must", "rule": "Caddy reverse-proxies /api/* to core:8765 and command-center:8080."}
+  ],
+  "provides": [
+    {
+      "id": "node.local-stack.v1",
+      "api_version": "v1",
+      "capabilities": ["compose_install", "local_tls", "host_worker", "docker_worker"],
+      "envelope": {
+        "success_fields": ["client", "token"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/stack/install", "auth": "none", "notes": "Write Compose files, start the stack and wait for Core discovery."},
+        {"method": "POST", "path": "/stack/worker", "auth": "worker_token", "notes": "Start or stop the local executor after heartbeats."}
+      ]
+    }
+  ],
+  "consumes": [
+    {
+      "service": "core",
+      "interface": "core.jobs.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "GET", "path": "/api/capabilities"},
+        {"method": "GET", "path": "/api/health"}
+      ],
+      "fallback_behavior": "Install retries discovery for up to 60 seconds. LICENSE_SUSPENDED fails immediately."
+    },
+    {
+      "service": "core",
+      "interface": "core.workers.v1",
+      "api_version": "v1",
+      "required_capabilities": [],
+      "required_endpoints": [
+        {"method": "POST", "path": "/api/nodes/register"}
+      ],
+      "fallback_behavior": "If the worker checkbox is off, Desktop starts Core without registering node local."
+    }
+  ]
+}

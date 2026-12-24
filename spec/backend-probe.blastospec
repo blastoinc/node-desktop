@@ -1,0 +1,46 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-backend-probe",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Discover local inference servers and list advertised models for AI Worker Mode without sending credentials.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep backend names ollama, vllm, llamacpp and openai_compatible.",
+      "Ignore extra fields in model listing responses."
+    ]
+  },
+  "invariants": [
+    {"id": "defaults", "severity": "must", "rule": "Default ports are ollama 11434, vllm 8000 and llamacpp 8080. openai_compatible has no default port."},
+    {"id": "detect-loopback", "severity": "must", "rule": "Auto-detect probes http://127.0.0.1 on those three ports."},
+    {"id": "ollama-tags", "severity": "must", "rule": "Ollama lists models at GET /api/tags using name or model."},
+    {"id": "openai-models", "severity": "must", "rule": "Other backends list models at GET /v1/models using data[].id. Strip a trailing /v1 from the base URL before probing."},
+    {"id": "no-credentials", "severity": "must", "rule": "Probes send no credentials. Redirects are errors. Timeout is 4 seconds."},
+    {"id": "model-names", "severity": "must", "rule": "Each model name must match ^[\\w@][\\w@+./:-]{0,255}$ and must not contain ... Invalid names, unreachable servers or bad JSON advertise an empty list and reachable false."},
+    {"id": "active-requests", "severity": "must", "rule": "active_requests defaults to 0 and must be a nonnegative integer."}
+  ],
+  "provides": [
+    {
+      "id": "node.backend-probe.v1",
+      "api_version": "v1",
+      "capabilities": ["detect", "probe"],
+      "envelope": {
+        "success_fields": ["backend", "endpoint", "models", "active_requests", "reachable"],
+        "error_fields": ["reachable"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "GET", "path": "/api/tags", "auth": "none", "notes": "Ollama model listing consumed by the probe."},
+        {"method": "GET", "path": "/v1/models", "auth": "none", "notes": "OpenAI-compatible model listing consumed by the probe."},
+        {"method": "POST", "path": "/probe/detect", "auth": "none", "notes": "Probe the three default loopback backends."}
+      ]
+    }
+  ],
+  "consumes": []
+}

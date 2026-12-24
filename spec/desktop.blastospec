@@ -1,0 +1,87 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-desktop-ui",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Present Blasto Node through a sandboxed renderer, tray and menus, and dispatch validated IPC commands in the main process.",
+  "runtime": ["electron", "electron-main", "electron-renderer"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep IPC channel node:command and event node:event.",
+      "Keep screens setup, dashboard, settings, docs and help.",
+      "Unknown IPC errors map to the failed catalog key."
+    ]
+  },
+  "architecture": {
+    "boundaries": [
+      "The preload bridge exposes only call and subscribe.",
+      "IPC accepts commands only from the main frame of the loaded page URL.",
+      "Window open is denied. Navigation is prevented. Permission requests are denied.",
+      "Closing the window hides it. Quit stops the runtime."
+    ],
+    "auth": {
+      "mechanisms": ["ipc-sender-check"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Reject IPC when the sender frame is not the main frame, the URL is not the app page, or the action is callback."
+      ]
+    },
+    "client_parity": {
+      "rules": [
+        "Tray, menu and renderer share the same catalog language.",
+        "CmdOrCtrl+/ opens Guides. CmdOrCtrl+Shift+H opens the help assistant."
+      ]
+    }
+  },
+  "invariants": [
+    {"id": "single-instance", "severity": "must", "rule": "A second instance focuses the window, handles --local-stack, and consumes a blasto-node: argument. --background on a second instance is ignored."},
+    {"id": "sandbox", "severity": "must", "rule": "BrowserWindow uses contextIsolation true, nodeIntegration false and sandbox true."},
+    {"id": "csp", "severity": "must", "rule": "The page CSP is default-src self, connect-src none, object-src none, base-uri none and form-action none."},
+    {"id": "busy", "severity": "must", "rule": "Mutating commands run one at a time. A second command while busy fails with busy."},
+    {"id": "validate-profile", "severity": "must", "rule": "max_concurrency is an integer of at least 1. Labels and providers are strings of at most 128 characters. Workers need an absolute workspace and at least one provider. Model servers need a known backend and a normalized endpoint."},
+    {"id": "core-locked", "severity": "must", "rule": "A registered profile cannot change its Core URL until disconnect. Local workers also cannot change Core or workspace."},
+    {"id": "screens", "severity": "must", "rule": "The renderer shows setup, dashboard, settings, docs and help. Billing lock shows renew and recheck. Setup can start the local Docker stack."},
+    {"id": "tray", "severity": "must", "rule": "The tray tooltip and menu show Blasto Node and the localized status. Start, stop and restart run from the tray. Dashboard, Guides and Help open the window."},
+    {"id": "theme", "severity": "must", "rule": "Theme toggles between light and dark. Language accepts only en or es."},
+    {"id": "state-no-secrets", "severity": "must", "rule": "Renderer state includes profile, status, metrics, logs, language, theme and catalog text. It does not include the node token."},
+    {"id": "background-start", "severity": "must", "rule": "Launch with --background hides the window and starts the node when a token exists, unless --local-stack is present."},
+    {"id": "renew-recheck", "severity": "must", "rule": "Renew opens the HTTPS billing URL. Recheck restarts the node or rediscovers Core and clears the lock when the license is no longer suspended."}
+  ],
+  "provides": [
+    {
+      "id": "node.desktop.v1",
+      "api_version": "v1",
+      "capabilities": ["ipc", "tray", "menus", "screens"],
+      "envelope": {
+        "success_fields": ["result"],
+        "error_fields": ["error", "code"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/ipc/state", "auth": "none"},
+        {"method": "POST", "path": "/ipc/test", "auth": "none"},
+        {"method": "POST", "path": "/ipc/detect", "auth": "none"},
+        {"method": "POST", "path": "/ipc/probe", "auth": "none"},
+        {"method": "POST", "path": "/ipc/search", "auth": "none"},
+        {"method": "POST", "path": "/ipc/ask", "auth": "none"},
+        {"method": "POST", "path": "/ipc/register", "auth": "none"},
+        {"method": "POST", "path": "/ipc/save", "auth": "none"},
+        {"method": "POST", "path": "/ipc/start", "auth": "none"},
+        {"method": "POST", "path": "/ipc/stop", "auth": "none"},
+        {"method": "POST", "path": "/ipc/restart", "auth": "none"},
+        {"method": "POST", "path": "/ipc/revoke", "auth": "none"},
+        {"method": "POST", "path": "/ipc/disconnect", "auth": "none"},
+        {"method": "POST", "path": "/ipc/stack", "auth": "none"},
+        {"method": "POST", "path": "/ipc/install", "auth": "none"},
+        {"method": "POST", "path": "/ipc/uninstall", "auth": "none"}
+      ]
+    }
+  ],
+  "consumes": []
+}

@@ -1,0 +1,46 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-packaging",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Bundle the Electron app into compiled output, resolve runtime paths from src or dist-app, and ship signed or unsigned packages for three platforms.",
+  "runtime": ["node", "electron-builder"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep appId dev.blasto.node.desktop and productName Blasto Node.",
+      "Keep protocol blasto-node.",
+      "Development starts src/main/index.js. Packages start dist-app/main.js."
+    ]
+  },
+  "invariants": [
+    {"id": "compiled-only", "severity": "must", "rule": "scripts/bundle-app.js writes minified output to dist-app. scripts/verify-compiled.js must pass before any upload."},
+    {"id": "no-raw-source", "severity": "must", "rule": "Packages include dist-app, LICENSE, assets PNG files and package.json. They exclude src, test, spec, scripts, source maps and node_modules."},
+    {"id": "paths", "severity": "must", "rule": "Resolve the page, preload and assets through src/main/paths.js so development and dist-app both work."},
+    {"id": "platforms", "severity": "must", "rule": "CI packages macOS arm64 and x64 DMG and ZIP, Windows x64 NSIS, and Linux x64 AppImage and deb."},
+    {"id": "signing", "severity": "must", "rule": "Unsigned CI packages are the default. Signed releases run from main through the desktop release workflow and fail if credentials are missing."},
+    {"id": "commonjs", "severity": "must", "rule": "Use CommonJS and built-in Node APIs. Node 22 or newer is required."},
+    {"id": "local-checks", "severity": "should", "rule": "Local development generates icons and checks syntax. Dependency installation, tests and packaging run on GitHub Actions."}
+  ],
+  "provides": [
+    {
+      "id": "node.packaging.v1",
+      "api_version": "v1",
+      "capabilities": ["bundle", "verify_compiled", "platform_packages"],
+      "envelope": {
+        "success_fields": ["entryPoint"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/package/bundle", "auth": "none", "notes": "Build dist-app from src."},
+        {"method": "POST", "path": "/package/verify", "auth": "none", "notes": "Reject packages that contain source, maps or extra files."}
+      ]
+    }
+  ],
+  "consumes": []
+}

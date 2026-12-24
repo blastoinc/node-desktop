@@ -1,0 +1,64 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-store",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Persist desktop settings and two independent node profiles, and keep node tokens in OS secure storage or session memory.",
+  "runtime": ["electron-main", "node"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep worker and model_server profiles separate.",
+      "Settings files may gain fields. Unknown roles are rejected."
+    ]
+  },
+  "architecture": {
+    "storage": {
+      "durable_backends": ["settings.json"],
+      "blob_backends": [],
+      "worker_local_rules": [
+        "Write settings through a temporary file with mode 0600, then rename.",
+        "Never write a plaintext node token into settings.json."
+      ]
+    },
+    "auth": {
+      "mechanisms": ["safeStorage", "session-memory"],
+      "rbac_scopes": [],
+      "mfa_methods": [],
+      "invariants": [
+        "Encrypt tokens only when safeStorage is available and the backend is not basic_text.",
+        "A sealed token is used only when its core URL and node id match the current profile."
+      ]
+    }
+  },
+  "invariants": [
+    {"id": "two-profiles", "severity": "must", "rule": "Each role has its own node_id, Core URL and token. Default Core is https://core.blasto.dev. Default model backend is ollama at http://127.0.0.1:11434."},
+    {"id": "no-plaintext-token", "severity": "must", "rule": "settings.json must not contain the node token. Tests assert the file does not match secret-."},
+    {"id": "session-only", "severity": "must", "rule": "Without a secure key store the token stays in memory and a new node id is allocated on relaunch."},
+    {"id": "select-role", "severity": "must", "rule": "select accepts only worker or model_server."},
+    {"id": "update-role", "severity": "must", "rule": "update refuses a profile whose role differs from the selected role."},
+    {"id": "defaults", "severity": "must", "rule": "A new store uses language from the constructor, theme light, role model_server, installed false and auto false."}
+  ],
+  "provides": [
+    {
+      "id": "node.store.v1",
+      "api_version": "v1",
+      "capabilities": ["profiles", "secure_tokens", "settings"],
+      "envelope": {
+        "success_fields": ["data"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "GET", "path": "/store/current", "auth": "none", "notes": "Return the selected profile without the token."},
+        {"method": "POST", "path": "/store/select", "auth": "none", "notes": "Switch the active role and persist."},
+        {"method": "POST", "path": "/store/update", "auth": "none", "notes": "Save a profile and seal or remember its token."}
+      ]
+    }
+  ],
+  "consumes": []
+}

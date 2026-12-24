@@ -1,0 +1,45 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "node-service-installer",
+  "repo": "blastoinc/node-desktop",
+  "revision": 1,
+  "purpose": "Install, start and remove a per-user login service that launches the packaged app with --background.",
+  "runtime": ["electron-main", "launchd", "systemd-user", "windows-task-scheduler"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep the macOS label dev.blasto.node.agent, the Linux unit blasto-node.service and the Windows task name prefix Blasto Node.",
+      "Service installation requires the packaged app."
+    ]
+  },
+  "invariants": [
+    {"id": "packaged-only", "severity": "must", "rule": "Install and uninstall throw packaged when the app is not packaged."},
+    {"id": "user-level", "severity": "must", "rule": "macOS uses a LaunchAgent, Windows a scheduled task with InteractiveToken and LeastPrivilege, and Linux a systemd user unit. Never install as root."},
+    {"id": "background-arg", "severity": "must", "rule": "The login service starts the app with --background so the window stays hidden and a saved token can start the node."},
+    {"id": "macos-open", "severity": "must", "rule": "When the executable lives in an .app bundle, launch /usr/bin/open -gn on that bundle with --args --background so unloading the agent leaves the GUI running."},
+    {"id": "escape", "severity": "must", "rule": "XML-escape paths in the plist and task. Quote the systemd ExecStart path and escape % as %% and $ as $$."},
+    {"id": "auto-flag", "severity": "must", "rule": "RunAtLoad and the Windows logon trigger follow the auto checkbox. Linux enable or disable follows the same flag."},
+    {"id": "linux-session", "severity": "should", "rule": "Linux login start needs a graphical user session with a working user bus."}
+  ],
+  "provides": [
+    {
+      "id": "node.service-installer.v1",
+      "api_version": "v1",
+      "capabilities": ["install", "uninstall", "start", "stop"],
+      "envelope": {
+        "success_fields": ["installed", "auto"],
+        "error_fields": ["message"],
+        "content_type": "application/json"
+      },
+      "compatibility": {"additive_only": true, "defaults_for_missing_fields": true},
+      "endpoints": [
+        {"method": "POST", "path": "/service/install", "auth": "none", "notes": "Write the platform login item and optionally enable start at login."},
+        {"method": "POST", "path": "/service/uninstall", "auth": "none", "notes": "Remove the platform login item."}
+      ]
+    }
+  ],
+  "consumes": []
+}
