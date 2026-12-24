@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const {isBuiltin} = require('node:module')
-const compiled = ['main.js','preload/index.js','renderer/app.js','renderer/index.html','renderer/styles.css'].map(file=>'dist-app/' + file)
+const compiled = ['main.js','preload/index.js','renderer/app.js','renderer/index.html','renderer/styles.css','renderer/theme.js','renderer/fonts/Outfit.ttf','renderer/fonts/Geist.woff2','renderer/fonts/GeistMono.woff2'].map(file=>'dist-app/' + file)
 const packaged = [...compiled,'LICENSE','package.json']
 const raw = /(?:^|\/)(?:src|tests?|spec|scripts)\/|\.(?:ts|tsx|py|map)$/i
 
@@ -38,7 +38,7 @@ function check(files,expected) {
   const problems = expected.filter(name=>!files.has(name)).map(name=>'Missing: ' + name)
   for (const [name,read] of files) {
     if (raw.test(name)) problems.push('Raw source: ' + name)
-    else if (!compiled.includes(name) && !['LICENSE','package.json'].includes(name) && !/^assets\/[^/]+\.png$/.test(name))
+    else if (!compiled.includes(name) && !['LICENSE','package.json'].includes(name) && !/^assets\/[^/]+\.png$/.test(name) && !/^dist-app\/renderer\/fonts\/[^/]+\.(?:ttf|woff2)$/.test(name))
       problems.push('Unexpected file: ' + name)
     const text = read().toString('utf8')
     if (text.includes('sourceMappingURL')) problems.push('Source map reference: ' + name)

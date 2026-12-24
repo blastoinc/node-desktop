@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const {join} = require('node:path')
 const {randomUUID} = require('node:crypto')
+const {normalizePreference} = require('./theme')
 
 const ROLES = ['worker','model_server','file_server']
 function profile(role) {
@@ -14,9 +15,11 @@ class Store {
     this.crypto = crypto
     this.memory = {}
     this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
-      language,theme:'light',role:'model_server',installed:false,auto:false,
+      language,theme_preference:'system',role:'model_server',installed:false,auto:false,
       profiles:Object.fromEntries(ROLES.map(role=>[role,profile(role)])),sealed:{}
     }
+    this.data.theme_preference = normalizePreference(this.data.theme_preference, this.data.theme)
+    delete this.data.theme
     this.data.profiles ||= {}
     for (const role of ROLES) {
       this.data.profiles[role] ||= profile(role)

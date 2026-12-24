@@ -1,16 +1,34 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
 let data,t,view,step=1,noticeTimer,searchId=0
+const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
 function element(tag,text) {
   const el = document.createElement(tag)
   el.textContent = text
   return el
 }
-function notice(text) {
+function applyTheme(preference) {
+  const next = preference === 'light' || preference === 'dark' ? preference : 'system'
+  document.documentElement.setAttribute('data-theme', next)
+  try { localStorage.setItem('blasto.theme_preference', next) } catch (err) {}
+  document.querySelectorAll('[data-theme-pref]').forEach(button=>{
+    button.setAttribute('aria-checked', button.dataset.themePref === next ? 'true' : 'false')
+  })
+}
+function notice(text,kind='info') {
   clearTimeout(noticeTimer)
   $('notice').textContent = text
+  $('notice').dataset.kind = kind
   $('notice').hidden = !text
   noticeTimer = setTimeout(()=>$('notice').hidden=true,4800)
+}
+function feedback(id,text,kind) {
+  const el = $(id)
+  if (!el) return
+  el.hidden = !text
+  el.textContent = text || ''
+  if (kind) el.dataset.kind = kind
+  else delete el.dataset.kind
 }
 async function call(action,value) {
   const response = await api.call(action,value)
@@ -19,7 +37,14 @@ async function call(action,value) {
 }
 function handle(fn) {
   return async event=>{
-    try { await fn(event) } catch (err) { notice(err.message || t.failed) }
+    const button = event?.currentTarget?.tagName === 'BUTTON' ? event.currentTarget : null
+    try {
+      if (button) { button.disabled = true; button.classList.add('busy') }
+      await fn(event)
+    } catch (err) { notice(err.message || t.failed,'error') }
+    finally {
+      if (button) { button.disabled = false; button.classList.remove('busy') }
+    }
   }
 }
 function click(id,fn) { $(id).onclick = handle(fn) }
@@ -49,7 +74,7 @@ function layout() {
     address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered,
     hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
     now:wizard,uninstall:data.installed,install:!data.installed,
-    actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered),
+    appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered),
     save:settings,remove:settings && data.registered,metrics:dash,viewer:dash,
     reader:view==='docs',chat:view==='help',warning:!data.secure
   }
@@ -64,9 +89,11 @@ function layout() {
 }
 function live() {
   const p = data.profile,m = data.metrics
-  $('badge').textContent = t[data.status]
+  $('badge').textContent = t[data.status] || data.status
+  $('badge').dataset.kind = STATUS_KIND[data.status] || 'neutral'
   $('role').textContent = t[p.role]
   $('ready').textContent = data.registered ? t.ready : t.needsToken
+  $('ready').dataset.kind = data.registered ? 'success' : 'warning'
   $('show-id').textContent = p.node_id
   $('show-core').textContent = p.core
   $('show-last').textContent = date(data.last)
@@ -87,6 +114,10 @@ function live() {
   const filter = $('filter').value
   $('log').textContent = data.logs.filter(l=>filter==='all'||l.level===filter)
     .map(l=>date(l.at)+'  '+t[l.level]+'  '+t[l.key]).reverse().join('\n')
+  if (view === 'dashboard' || view === 'setup') {
+    const kind = STATUS_KIND[data.status] || 'neutral'
+    feedback('heroStatus', t[data.status] ? t[data.status] + (data.last ? ' · ' + date(data.last) : '') : '', kind)
+  }
 }
 function navigate(page,number=1) {
   view = page
@@ -109,9 +140,8 @@ function update({data:next,view:page,notice:key}) {
   data = next
   t = data.t
   document.documentElement.lang = data.language
-  document.documentElement.classList.toggle('dark',data.theme==='dark')
+  applyTheme(data.theme_preference)
   $('language').value = data.language
-  $('theme').textContent = t[data.theme==='light'?'dark':'light']
   $('version').textContent = 'v'+data.version
   if (locale) document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t[el.dataset.t])
   if (changed || page==='finish' || page==='settings') fill()
@@ -124,11 +154,13 @@ function update({data:next,view:page,notice:key}) {
     if (locale && view==='docs') handle(()=>read())()
   }
   live()
-  if (key) notice(t[key])
+  if (key) notice(t[key], key==='failed' || key==='stackFailed' ? 'error' : 'success')
   document.querySelector('main').hidden = false
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{fill();navigate(b.dataset.view)})
-click('theme',()=>call('theme'))
+document.querySelectorAll('[data-theme-pref]').forEach(button=>{
+  button.onclick = handle(()=>call('theme',button.dataset.themePref))
+})
 $('language').onchange = handle(e=>call('language',e.target.value))
 for (const id of ['worker','model_server','file_server']) click(id,()=>{
   if (data.profile.role!==id) return call('select',id)
@@ -142,12 +174,21 @@ $('backend').onchange = ()=>{
 }
 for (const id of ['detect','probe']) click(id,async()=>{
   $('found').textContent = t.waiting
+  $('found').dataset.kind = 'queued'
+  feedback('setupStatus', t.waiting, 'queued')
   const result = await call(id,profile())
   const selected = id==='detect' ? result.find(r=>r.models.length) || result.find(r=>r.reachable) : result
-  if (!selected?.reachable) { $('found').textContent=t.offline; return }
+  if (!selected?.reachable) {
+    $('found').textContent=t.offline
+    $('found').dataset.kind = 'danger'
+    feedback('setupStatus', t.offline, 'error')
+    return
+  }
   $('backend').value = selected.backend
   $('endpoint').value = selected.endpoint
   $('found').textContent = selected.models.join(', ') || t.none
+  $('found').dataset.kind = selected.models.length ? 'success' : 'warning'
+  feedback('setupStatus', selected.models.join(', ') || t.none, selected.models.length ? 'success' : 'warning')
 })
 click('next',async()=>{
   if (step===3) return navigate('dashboard')
@@ -156,16 +197,31 @@ click('next',async()=>{
   navigate('setup',next)
 })
 click('back',()=>navigate('setup',step-1))
-click('test',async()=>{notice(t.waiting);await call('test',$('core').value);notice(t.connected)})
+click('test',async()=>{
+  notice(t.waiting,'info')
+  feedback('connectStatus', t.waiting, 'queued')
+  try {
+    await call('test',$('core').value)
+    notice(t.connected,'success')
+    feedback('connectStatus', t.connected, 'success')
+  } catch (err) {
+    feedback('connectStatus', err.message || t.failed, 'error')
+    throw err
+  }
+})
 click('browser',()=>call('browser',profile()))
 click('register',async()=>{
-  notice(t.waiting)
+  notice(t.waiting,'info')
+  feedback('connectStatus', t.waiting, 'queued')
   const token = $('token').value
   $('token').value = ''
   await call('register',{profile:profile(),kind:$('kind').value,token})
 })
 click('save',()=>call('save',profile()))
-for (const id of ['start','stop','restart','clear']) click(id,()=>call(id))
+for (const id of ['start','stop','restart','clear']) click(id,async()=>{
+  notice(t.waiting,'info')
+  await call(id)
+})
 click('now',async()=>{await call('start');navigate('dashboard')})
 click('install',()=>call('install',$('auto').checked))
 click('uninstall',async()=>{await call('uninstall');$('auto').checked=false})
@@ -181,7 +237,7 @@ for (const id of ['disconnect','revoke']) click(id,()=>{
   if (confirm(t.confirm.replace('{id}',data.profile.node_id))) return call(id,token)
 })
 $('filter').onchange = live
-click('copy',async()=>{await navigator.clipboard.writeText($('log').textContent);notice(t.copied)})
+click('copy',async()=>{await navigator.clipboard.writeText($('log').textContent);notice(t.copied,'success')})
 
 function article(doc) {
   $('article').replaceChildren(element('h2',doc.title))
@@ -216,6 +272,7 @@ document.querySelector('form').onsubmit = handle(async event=>{
   $('question').value=''
   const mine = element('div',question), reply = element('div',t.waiting)
   mine.className='mine'
+  reply.dataset.kind = 'queued'
   $('messages').append(mine,reply)
   reply.scrollIntoView({block:'center'})
   const result = await call('ask',question)
@@ -237,8 +294,14 @@ click('renew',()=>call('renew'))
 click('recheck',()=>call('recheck'))
 click('launchStack',async()=>{
   $('launchStack').disabled = true
+  notice(t.waiting,'info')
+  feedback('stackStatus', t.waiting, 'queued')
   try {
     await call('stack',{tls:$('tls').checked,worker:$('enableWorker').checked,mode:$('workerMode').value})
-    notice(t.stackReady)
+    notice(t.stackReady,'success')
+    feedback('stackStatus', t.stackReady, 'success')
+  } catch (err) {
+    feedback('stackStatus', err.message || t.stackFailed, 'error')
+    throw err
   } finally { $('launchStack').disabled = false }
 })

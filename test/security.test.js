@@ -27,4 +27,5 @@ test('isolated sandbox and restricted bridge',()=>{
   const preload = fs.readFileSync('src/preload/index.js','utf8')
   assert.match(preload,/contextBridge.exposeInMainWorld/)
   assert.doesNotMatch(preload,/invoke\(action|require\('node:/)
+  assert.match(preload,/data-theme/)
 })

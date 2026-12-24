@@ -8,7 +8,7 @@ Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on
 
 1. Install the package for your platform. Choose AI Worker Mode and check the discovered models, choose Regular Compute Node and select a workspace and provider names, or choose File Server Node and select a storage folder. File Server Node stays off until you select it. When Core runs on localhost, it stores files locally with no extra setup.
 2. Enter the trusted Core base URL. Use HTTPS for remote servers. Test the connection. Choose an account token to verify and mint a role-specific credential, or paste an unused node join token.
-3. Install the optional login service and start the node. Check the heartbeat time and ID against Core. Closing the window leaves the tray active. Quit ends the process.
+3. Install the optional login service and start the node. Check the heartbeat time and ID against Core. Closing the window leaves the tray active. Quit ends the process. In Settings, choose System, Light or Dark appearance. The default follows the operating system and the choice is cached locally so launch does not flash the wrong theme.
 4. Open Guides with CmdOrCtrl+/ or the help assistant with CmdOrCtrl+Shift+H. Questions and matched guide text go to the configured Core when connected. Offline answers use the bundled guides.
 
 Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. Ordinary profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker.
