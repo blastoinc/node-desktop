@@ -87,7 +87,7 @@ function validate(input) {
   const {role,node_id} = store.current
   const core = normalizeUrl(input.core)
   if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
-  const {max_concurrency,labels,providers,workspace,backend} = input
+  const {max_concurrency,labels,providers,workspace,backend,storage} = input
   const valid = list => Array.isArray(list) && list.every(v=>typeof v === 'string' && v.length<=128)
   if (!Number.isInteger(max_concurrency) || max_concurrency<1 || !valid(labels)) throw Error('invalid')
   const p = {role,node_id,core,max_concurrency,labels}
@@ -95,6 +95,10 @@ function validate(input) {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
     if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')
     return {...p,workspace,providers,localPort:store.current.localPort,localMode:store.current.localMode}
+  }
+  if (role === 'file_server') {
+    if (!path.isAbsolute(storage)) throw Error('invalid')
+    return {...p,storage}
   }
   if (!Object.hasOwn(defaults,backend)) throw Error('invalid')
   return {...p,backend,endpoint:normalizeUrl(input.endpoint,true)}

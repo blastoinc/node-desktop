@@ -14,8 +14,8 @@ test('catalogs match, including repeated substitutions',()=>{
   }
   for (const [,key] of html.matchAll(/data-t="([^"]+)"/g)) assert.ok(en[key],key)
 })
-test('six translated guides with identical IDs',()=>{
-  assert.equal(new Set(guides.en.map(d=>d.id)).size,6)
+test('seven translated guides with identical IDs',()=>{
+  assert.equal(new Set(guides.en.map(d=>d.id)).size,7)
   assert.deepEqual(guides.en.map(d=>d.id),guides.es.map(d=>d.id))
   for (const docs of Object.values(guides)) for (const doc of docs) {
     assert.ok(doc.title && doc.body.length>400)

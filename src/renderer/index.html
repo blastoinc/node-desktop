@@ -24,7 +24,7 @@
 <label><input type="checkbox" id="enableWorker"><span data-t="enableWorker"></span></label>
 <select id="workerMode"><option value="host" data-t="hostMode"></option><option value="docker" data-t="dockerMode"></option></select>
 <button id="launchStack" data-t="launchStack"></button></details>
-<div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button></div>
+<div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button><button id="file_server"><strong data-t="file_server"></strong><small data-t="storageHint"></small></button></div>
 <p data-t="switchHint"></p>
 <div id="ai">
 <div class="grid"><label><span data-t="backend"></span><select id="backend"><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="llamacpp">llama.cpp</option><option value="openai_compatible">OpenAI Compatible</option></select></label><label><span data-t="endpoint"></span><input id="endpoint" type="url" autocomplete="off"></label></div>
@@ -32,6 +32,7 @@
 <p><span data-t="models"></span> · <output id="found">-</output></p>
 </div>
 <div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label></div>
+<div id="storage"><label><span data-t="storage"></span><input id="storageDir" type="text" autocomplete="off"></label><button id="storageFolder" data-t="folder" class=""></button></div>
 <div class="grid"><label><span data-t="labels"></span><input id="labels" type="text" autocomplete="off"></label><label><span data-t="concurrency"></span><input id="concurrency" type="number" autocomplete="off"></label></div>
 </section>
 <section id="address"><label><span data-t="core"></span><input id="core" type="url" autocomplete="off"></label><button id="test" data-t="test" class=""></button></section>

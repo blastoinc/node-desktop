@@ -46,11 +46,13 @@ class CoreClient {
   me(token) { return this.call('auth/me',token) }
   mint(token,role) { return this.call('nodes/tokens',token,{role}) }
   register(token,p) {
-    const {node_id,role,labels,max_concurrency,backend,endpoint,models,active_requests,providers,workspace} = p
+    const {node_id,role,labels,max_concurrency,backend,endpoint,models,active_requests,providers,workspace,storage} = p
     const capabilities = {os:process.platform,arch:process.arch,max_concurrency}
     const fields = role === 'model_server'
       ? {backend,endpoint,endpoint_url:endpoint,models,active_requests}
-      : {providers,workspace}
+      : role === 'file_server'
+        ? {storage,workspace:storage}
+        : {providers,workspace}
     return this.call('nodes/register',token,{node_id,role,labels,max_concurrency,capabilities,...fields})
   }
   heartbeat(token,id,metrics) { return this.call('nodes/'+encodeURIComponent(id)+'/heartbeat',token,metrics) }

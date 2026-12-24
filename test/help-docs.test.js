@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const {ask,guides} = require('../src/shared/help')
 const {search} = require('../src/shared/bm25')
 const {CoreClient} = require('../src/main/core-client')
-for (const [language,q,id] of [['en','ollama','ai-worker-mode'],['es','proveedores','compute-node-mode']]) {
+for (const [language,q,id] of [['en','ollama','ai-worker-mode'],['es','proveedores','compute-node-mode'],
+  ['en','localhost storage','file-server-mode'],['es','almacenamiento localhost','file-server-mode']]) {
   test('rank and cite grounded excerpts in '+language,async()=>{
     assert.equal(search(guides[language],q)[0].id,id)
     for (const client of [null,new CoreClient('https://example.org',async()=>new Response('',{status:404}))]) {

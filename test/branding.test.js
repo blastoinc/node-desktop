@@ -16,6 +16,9 @@ test('v5 service and language contracts agree with packaging',()=>{
   assert.equal(catalog.schema,'blasto.i18n.v5')
   assert.equal(catalog.service,service.id)
   assert.deepEqual(catalog.supportedLanguages,['en','es'])
+  assert.deepEqual(service.core.roles,['model_server','worker','file_server'])
+  assert.equal(service.core.fileServer.default,false)
+  assert.equal(service.core.fileServer.directory,'storage')
   for (const workflow of ['ci','release']) {
     const file = yaml.parse(fs.readFileSync('.github/workflows/'+workflow+'.yml','utf8'))
     assert.equal(file.jobs.package.strategy.matrix.os.length,3)
