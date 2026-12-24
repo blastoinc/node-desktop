@@ -1,12 +1,12 @@
 # Blasto Node
 
-Blasto Node connects a desktop machine to Blasto Core as an AI model server or compute worker. It runs in the signed-in user's graphical session on macOS, Windows and Linux.
+Blasto Node connects a desktop machine to Blasto Core as an AI model server, compute worker or optional file server. It runs in the signed-in user's graphical session on macOS, Windows and Linux.
 
 ## Connect a machine
 
 Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
 
-1. Install the package for your platform. Choose AI Worker Mode and check the discovered models, or choose Regular Compute Node and select a workspace and provider names.
+1. Install the package for your platform. Choose AI Worker Mode and check the discovered models, choose Regular Compute Node and select a workspace and provider names, or choose File Server Node and select a storage folder. File Server Node stays off until you select it. When Core runs on localhost, it stores files locally with no extra setup.
 2. Enter the trusted Core base URL. Use HTTPS for remote servers. Test the connection. Choose an account token to verify and mint a role-specific credential, or paste an unused node join token.
 3. Install the optional login service and start the node. Check the heartbeat time and ID against Core. Closing the window leaves the tray active. Quit ends the process.
 4. Open Guides with CmdOrCtrl+/ or the help assistant with CmdOrCtrl+Shift+H. Questions and matched guide text go to the configured Core when connected. Offline answers use the bundled guides.

@@ -10,7 +10,8 @@
   "core":{
     "repository":"blastoinc/core",
     "discovery":["/api/capabilities","/api/health"],
-    "roles":["model_server","worker"],
+    "roles":["model_server","worker","file_server"],
+    "fileServer":{"role":"file_server","default":false,"directory":"storage"},
     "routes":["/api/auth/me","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask"],
     "compatibility":"Accept additive responses and tolerate missing optional routes."
   },
@@ -18,6 +19,7 @@
     "entryPoints":["stack","--local-stack"],
     "origins":["http://localhost:8765","https://core.localhost"],
     "worker":{"default":true,"modes":["host","docker"],"optOut":"BLASTO_ENABLE_LOCAL_WORKER=false"},
+    "storage":{"localhost":"zero-config local storage","fileServer":"optional load-balanced file_server nodes"},
     "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
     "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
   },

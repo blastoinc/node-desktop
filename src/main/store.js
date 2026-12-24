@@ -2,9 +2,10 @@ const fs = require('node:fs')
 const {join} = require('node:path')
 const {randomUUID} = require('node:crypto')
 
+const ROLES = ['worker','model_server','file_server']
 function profile(role) {
   return {role,node_id:'node-'+randomUUID(),core:'https://core.blasto.dev',
-    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',labels:[],providers:[],max_concurrency:1}
+    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',labels:[],providers:[],max_concurrency:1}
 }
 class Store {
   constructor(dir,crypto,language='en') {
@@ -14,11 +15,15 @@ class Store {
     this.memory = {}
     this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
       language,theme:'light',role:'model_server',installed:false,auto:false,
-      profiles:{worker:profile('worker'),model_server:profile('model_server')},sealed:{}
+      profiles:Object.fromEntries(ROLES.map(role=>[role,profile(role)])),sealed:{}
     }
-    for (const role of ['worker','model_server']) {
+    this.data.profiles ||= {}
+    for (const role of ROLES) {
+      this.data.profiles[role] ||= profile(role)
+      if (this.data.profiles[role].storage == null) this.data.profiles[role].storage = ''
       if (this.data.temporary?.[role]) this.data.profiles[role].node_id = 'node-'+randomUUID()
     }
+    if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
   }
 
   get current() { return this.data.profiles[this.data.role] }
@@ -56,4 +61,4 @@ class Store {
     this.save()
   }
 }
-module.exports = {Store}
+module.exports = {Store,ROLES}

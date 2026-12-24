@@ -44,7 +44,7 @@ class Runtime {
     const tick = async () => {
       let delay = 20000
       try {
-        const metrics = {...await this.collect(p.workspace),...await sample(p),active_jobs:activeJobs}
+        const metrics = {...await this.collect(p.workspace || p.storage),...await sample(p),active_jobs:activeJobs}
         if (generation !== this.generation) return
         this.metrics = metrics
         const result = await client.heartbeat(token,p.node_id,metrics)

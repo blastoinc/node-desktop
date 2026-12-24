@@ -12,7 +12,7 @@ test('discovery tolerates missing capabilities and extra health fields',async()=
     Response.json({future:true}):new Response('',{status:404}))
   assert.deepEqual((await c.discover()).health,{future:true})
 })
-for (const role of ['worker','model_server']) test('account to revoke for '+role,async()=>{
+for (const role of ['worker','model_server','file_server']) test('account to revoke for '+role,async()=>{
   const calls = []
   const c = new CoreClient('https://example.org',async(url,options)=>{
     calls.push([new URL(url).pathname,options.method,options.headers.Authorization,options.body && JSON.parse(options.body)])
@@ -20,7 +20,7 @@ for (const role of ['worker','model_server']) test('account to revoke for '+role
     return Response.json({authenticated:true,token:'join',token_id:'id',control_plane:'https://example.org'})
   })
   const token = await mint(c,'account',role)
-  const p = {node_id:'n',role,labels:['lab'],max_concurrency:2,providers:['local'],workspace:'/tmp',
+  const p = {node_id:'n',role,labels:['lab'],max_concurrency:2,providers:['local'],workspace:'/tmp',storage:'/files',
     backend:'ollama',endpoint:'http://localhost:11434',models:['a'],active_requests:0}
   await c.register(token,p)
   await c.heartbeat(token,'n',{cpu_percent:10})
@@ -35,10 +35,17 @@ for (const role of ['worker','model_server']) test('account to revoke for '+role
     assert.deepEqual(body.providers,p.providers)
     assert.equal(body.workspace,p.workspace)
     assert.ok(!body.backend)
+    assert.ok(!body.storage)
+  } else if (role==='file_server') {
+    assert.equal(body.storage,p.storage)
+    assert.equal(body.workspace,p.storage)
+    assert.ok(!body.backend)
+    assert.ok(!body.providers)
   } else {
     assert.equal(body.endpoint_url,p.endpoint)
     assert.deepEqual(body.models,p.models)
     assert.ok(!body.workspace)
+    assert.ok(!body.storage)
   }
   assert.deepEqual(calls[3],['/api/nodes/n/heartbeat','POST','Bearer join',{cpu_percent:10}])
   assert.deepEqual(calls[4],['/api/nodes/n/revoke','POST','Bearer account',{}])

@@ -29,6 +29,7 @@ function date(time) {
 function fill() {
   const p = data.profile
   for (const key of ['workspace','backend','endpoint','core','labels','providers']) $(key).value = p[key] ?? ''
+  $('storageDir').value = p.storage ?? ''
   $('concurrency').value = p.max_concurrency
   $('auto').checked = data.auto
   $('found').textContent = '-'
@@ -37,13 +38,14 @@ function fill() {
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,providers:list('providers'),labels:list('labels'),max_concurrency:Number($('concurrency').value)}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),labels:list('labels'),max_concurrency:Number($('concurrency').value)}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
   const ai = data.profile.role === 'model_server'
+  const files = data.profile.role === 'file_server'
   const sections = {
-    steps:wizard,config:settings || wizard && step===1,ai,compute:!ai,
+    steps:wizard,config:settings || wizard && step===1,ai,compute:data.profile.role==='worker',storage:files,
     address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered,
     hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
     now:wizard,uninstall:data.installed,install:!data.installed,
@@ -54,7 +56,7 @@ function layout() {
   for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
   Array.from($('steps').children).forEach((el,i)=>el.classList.toggle('active',step===i+1))
-  for (const role of ['worker','model_server']) $(role).classList.toggle('active',role===data.profile.role)
+  for (const role of ['worker','model_server','file_server']) $(role).classList.toggle('active',role===data.profile.role)
   $('heading').textContent = t[view]
   $('next').textContent = step===3 ? t.dashboard : t.next
   $('installed').textContent = t[data.installed?'installed':'absent']
@@ -69,11 +71,12 @@ function live() {
   $('show-core').textContent = p.core
   $('show-last').textContent = date(data.last)
   const ai = p.role === 'model_server'
+  const files = p.role === 'file_server'
   const values = [
     ['CPU',m && m.cpu_percent+'% · '+m.cpu_cores],
     ['RAM',m && m.memory_used_mb+' / '+m.memory_total_mb+' MB'],
     ['GPU',m?.gpu],[t.disk,m && m.disk_free_gb+' GB'],
-    ai ? [t.models,m?.models.join(', ') || (m && t.none)] : [t.jobs,m?.active_jobs]
+    ai ? [t.models,m?.models.join(', ') || (m && t.none)] : files ? [t.storage,p.storage] : [t.jobs,m?.active_jobs]
   ]
   if (ai) values.push([t.requests,m?.active_requests])
   $('metrics').replaceChildren(...values.map(([key,value])=>{
@@ -127,10 +130,11 @@ function update({data:next,view:page,notice:key}) {
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{fill();navigate(b.dataset.view)})
 click('theme',()=>call('theme'))
 $('language').onchange = handle(e=>call('language',e.target.value))
-for (const id of ['worker','model_server']) click(id,()=>{
+for (const id of ['worker','model_server','file_server']) click(id,()=>{
   if (data.profile.role!==id) return call('select',id)
 })
 click('folder',async()=>{ $('workspace').value = await call('folder') || $('workspace').value })
+click('storageFolder',async()=>{ $('storageDir').value = await call('folder') || $('storageDir').value })
 $('backend').onchange = ()=>{
   const port = {ollama:11434,vllm:8000,llamacpp:8080}[$('backend').value]
   $('endpoint').value = port ? 'http://127.0.0.1:'+port : ''

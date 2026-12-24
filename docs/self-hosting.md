@@ -14,6 +14,8 @@ core.example.org {
 
 HTTP is limited to localhost and loopback addresses for Core. The separate inference backend setting also supports LAN HTTP. Never disable TLS verification.
 
+When Core runs on localhost, it stores files in its own local folder. You do not need a File Server Node for that default path. Choose File Server Node in Setup only when you want a split-out storage machine with its own folder. Register more than one File Server Node when Core should spread file work across those disks.
+
 ## Local deployment prerequisites
 
 Desktop uses the local service definitions from Blasto Core #39.
