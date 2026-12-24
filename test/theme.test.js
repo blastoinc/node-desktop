@@ -1,0 +1,27 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const {normalizePreference,resolveTheme,canvasColor,PREFERENCES} = require('../src/main/theme')
+const fs = require('node:fs')
+
+test('theme preference defaults to system and resolves appearance',()=>{
+  assert.deepEqual(PREFERENCES,['system','light','dark'])
+  assert.equal(normalizePreference(),'system')
+  assert.equal(normalizePreference('nope','dark'),'dark')
+  assert.equal(normalizePreference('light','dark'),'light')
+  assert.equal(resolveTheme('system',true),'dark')
+  assert.equal(resolveTheme('system',false),'light')
+  assert.equal(resolveTheme('light',true),'light')
+  assert.equal(resolveTheme('dark',false),'dark')
+  assert.equal(canvasColor('light'),'#F8F7FC')
+  assert.equal(canvasColor('dark'),'#141318')
+})
+
+test('renderer caches theme preference before first paint',()=>{
+  const html = fs.readFileSync('src/renderer/index.html','utf8')
+  const theme = fs.readFileSync('src/renderer/theme.js','utf8')
+  const preload = fs.readFileSync('src/preload/index.js','utf8')
+  assert.match(html,/<script src="theme.js"><\/script>/)
+  assert.match(theme,/blasto\.theme_preference/)
+  assert.match(preload,/--blasto-theme-preference=/)
+  assert.match(preload,/localStorage\.setItem\('blasto\.theme_preference'/)
+})

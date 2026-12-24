@@ -10,7 +10,8 @@ const paths = require('../src/main/paths')
 const app = {
   'main.js':'const e=require("electron"),f=require("node:fs");',
   'preload/index.js':'const e=require("electron");',
-  'renderer/app.js':'(()=>{})();','renderer/index.html':'<!doctype html>','renderer/styles.css':'body{margin:0}'
+  'renderer/app.js':'(()=>{})();','renderer/index.html':'<!doctype html>','renderer/styles.css':'body{margin:0}',
+  'renderer/theme.js':'','renderer/fonts/Outfit.ttf':'font','renderer/fonts/Geist.woff2':'font','renderer/fonts/GeistMono.woff2':'font'
 }
 const packaged = {
   ...Object.fromEntries(Object.entries(app).map(([name,text])=>['dist-app/' + name,text])),

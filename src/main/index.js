@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog,shell} = require('electron')
+const {app,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
 const {Store} = require('./store')
@@ -12,6 +12,7 @@ const {search} = require('../shared/bm25')
 const menu = require('./menu')
 const tray = require('./tray')
 const paths = require('./paths')
+const {PREFERENCES,resolveTheme,canvasColor} = require('./theme')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
@@ -63,11 +64,18 @@ let win,store,quitting,busy
 const runtime = new Runtime(()=>publish())
 const send = data => win?.webContents.send('node:event',data)
 
+function appearance() {
+  return resolveTheme(store.data.theme_preference, nativeTheme.shouldUseDarkColors)
+}
+function applyNativeTheme() {
+  nativeTheme.themeSource = store.data.theme_preference
+  if (win && !win.isDestroyed()) win.setBackgroundColor(canvasColor(appearance()))
+}
 function state() {
-  const {language,theme,auto,installed} = store.data
+  const {language,theme_preference,auto,installed} = store.data
   const {status,metrics,last,logs} = runtime
   return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
-    locked:!!runtime.billing,canRenew:!!runtime.billing?.renewUrl,language,theme,auto,installed,status,metrics,last,logs,profile:store.current,
+    locked:!!runtime.billing,canRenew:!!runtime.billing?.renewUrl,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,logs,profile:store.current,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
 }
 function publish(view,notice) {
@@ -137,7 +145,9 @@ async function execute(action,value) {
       return
     }
     case 'theme':
-      store.data.theme = store.data.theme === 'light' ? 'dark':'light'
+      if (!PREFERENCES.includes(value)) throw Error('invalid')
+      store.data.theme_preference = value
+      applyNativeTheme()
       break
     case 'language':
       if (!['en','es'].includes(value)) throw Error()
@@ -223,11 +233,19 @@ function receive(link) {
 async function ready() {
   const language = app.getLocale().startsWith('es') ? 'es':'en'
   store = new Store(app.getPath('userData'),require('electron').safeStorage,language)
+  applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
   const background = process.argv.includes('--background')
-  win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:!background,
+  win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:false,
+    backgroundColor:canvasColor(appearance()),
     icon:paths.asset('icon-256.png'),
-    webPreferences:{preload:paths.preload,contextIsolation:true,nodeIntegration:false,sandbox:true}})
+    webPreferences:{preload:paths.preload,contextIsolation:true,nodeIntegration:false,sandbox:true,
+      additionalArguments:['--blasto-theme-preference='+store.data.theme_preference]}})
+  win.once('ready-to-show',()=>{ if (!background) win.show() })
+  nativeTheme.on('updated',()=>{
+    applyNativeTheme()
+    publish()
+  })
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))

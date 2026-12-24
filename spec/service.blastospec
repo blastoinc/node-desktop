@@ -23,7 +23,17 @@
     "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
     "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
   },
-  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant"],
+  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference"],
+  "theme":{
+    "setting":"theme_preference",
+    "values":["system","light","dark"],
+    "default":"system",
+    "light":"06-iridescent-horizon",
+    "dark":"03-dusk-atelier",
+    "resolution":["theme_preference","operating system appearance","light"],
+    "cache":["settings.json","localStorage blasto.theme_preference"],
+    "dom":"html[data-theme]"
+  },
   "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
   "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
   "i18n":"spec/i18n.blastospec"

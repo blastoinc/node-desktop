@@ -9,6 +9,7 @@ for (const secure of [true,false]) test('profiles remain separate, secure='+secu
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
   const crypto = {isEncryptionAvailable:()=>secure,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
   const store = new Store(dir,crypto)
+  assert.equal(store.data.theme_preference,'system')
   store.update({...store.current,labels:['gpu']},'secret-node')
   assert.equal(store.token(),'secret-node')
   store.select('worker')
@@ -42,6 +43,8 @@ test('older settings gain an unused file server profile',t=>{
   }))
   const store = new Store(dir)
   assert.equal(store.data.role,'model_server')
+  assert.equal(store.data.theme_preference,'light')
+  assert.equal(store.data.theme,undefined)
   store.select('file_server')
   assert.equal(store.current.role,'file_server')
   assert.equal(store.current.storage,'')
