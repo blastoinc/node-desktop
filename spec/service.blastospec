@@ -36,5 +36,13 @@
   },
   "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory"},
   "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
-  "i18n":"spec/i18n.blastospec"
+  "i18n":"spec/i18n.blastospec",
+  "signing":{
+    "ci":"unsigned",
+    "release":"required",
+    "docs":"docs/CODE_SIGNING.md",
+    "windows":{"provider":"Azure Artifact Signing","login":"GitHub OIDC","digest":"SHA256","timestamp":"http://timestamp.acs.microsoft.com"},
+    "macos":{"certificate":"Developer ID Application","notarize":"notarytool","staple":["app","dmg"]},
+    "linux":{"algorithm":"GPG"}
+  }
 }

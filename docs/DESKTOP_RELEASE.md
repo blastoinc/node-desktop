@@ -2,14 +2,14 @@
 
 1. Set the package version and review frozen guides, locale parity and protocol changes. Generate icons with `node scripts/generate-icons.js` and check sources with `node scripts/check-syntax.js`. Include the generated assets in the release commit and merge it to `main`.
 2. Check the verify and package jobs on GitHub Actions. CI packages are always unsigned. Both workflows bundle the app into `dist-app/` and stop before uploading if a package contains source, source maps, tests or specs.
-3. Configure [code signing](SIGNING.md) once for each platform. Keep certificates, keys and passwords out of source control.
+3. Configure [code signing](CODE_SIGNING.md) once for each platform. Keep certificates, keys and passwords out of source control.
 4. Open **Actions > Desktop release > Run workflow** on `main`.
 
 | Option | Default | Result |
 | --- | --- | --- |
 | **draft_release** | Off | Saves the signed packages, `SHA256SUMS`, `SHA256SUMS.asc` and `blasto-release-key.asc` in a draft GitHub Release named after the package version. |
 
-The workflow always signs and verifies every package. It fails if any signing credential is missing. With **draft_release** off, it keeps the signed packages as workflow artifacts. Pushing a tag does not start a release.
+The workflow always signs and verifies every package. It fails if any signing secret or variable is missing. With **draft_release** off, it keeps the signed packages as workflow artifacts. Pushing a `v*` tag that matches the package version also starts a signed build and fails closed if a credential is missing.
 
 5. Download the packages for macOS (arm64 and x64 DMG and ZIP), Windows (x64 NSIS) and Linux (x64 AppImage and deb). On each target OS check the signature, fresh registration, browser callback on a compatible deployment, each mode, offline help, English and Spanish menus, login startup after signing out, service removal and revocation. Keep the AppImage in a stable location. Confirm both macOS architectures and all assets.
 6. Publish the draft. This creates the version tag on the commit that was built. Then follow [public downloads](#public-downloads).
