@@ -31,6 +31,11 @@ for app in "${apps[@]}"; do
 done
 
 for dmg in "${dmgs[@]}"; do
+  codesign --verify --strict --verbose=2 "$dmg"
+  details=$(codesign --display --verbose=2 "$dmg" 2>&1)
+  grep -q '^Authority=Developer ID Application: ' <<< "$details"
+  grep -q '^Timestamp=' <<< "$details"
+  grep -qx "TeamIdentifier=${APPLE_TEAM_ID}" <<< "$details"
   xcrun stapler validate "$dmg"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
 done

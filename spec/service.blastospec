@@ -42,7 +42,7 @@
     "release":"required",
     "docs":"docs/CODE_SIGNING.md",
     "windows":{"provider":"Azure Artifact Signing","login":"GitHub OIDC","digest":"SHA256","timestamp":"http://timestamp.acs.microsoft.com"},
-    "macos":{"certificate":"Developer ID Application","notarize":"notarytool","staple":["app","dmg"]},
+    "macos":{"certificate":"Developer ID Application","notarize":"notarytool","staple":["app","dmg"],"dmgSign":true},
     "linux":{"algorithm":"GPG"}
   }
 }

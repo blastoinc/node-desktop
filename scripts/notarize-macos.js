@@ -20,8 +20,9 @@ function notarize(env = process.env, dist = 'dist') {
   const mapped = prepare(env)
   const credentials = ['--key', mapped.APPLE_API_KEY, '--key-id', mapped.APPLE_API_KEY_ID, '--issuer', mapped.APPLE_API_ISSUER]
   const dmgs = collect(dist, /\.dmg$/)
-  if (!dmgs.length) throw Error('No macOS disk images to notarize')
+  if (dmgs.length !== 2) throw Error('Expected arm64 and x64 disk images, found ' + dmgs.length)
   for (const dmg of dmgs) {
+    run('codesign', ['--verify', '--strict', '--verbose=2', dmg])
     run('xcrun', ['notarytool', 'submit', dmg, ...credentials, '--wait', '--timeout', '30m'])
     run('xcrun', ['stapler', 'staple', dmg])
   }

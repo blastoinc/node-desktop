@@ -92,6 +92,8 @@ test('release signing fails closed and CI stays unsigned',()=>{
   assert.equal(read('electron-builder.signed.yml').forceCodeSigning,true)
   assert.equal(read('electron-builder.yml').mac.hardenedRuntime,true)
   assert.equal(read('electron-builder.signed.yml').mac.notarize,true)
+  assert.equal(read('electron-builder.yml').dmg,undefined)
+  assert.equal(read('electron-builder.signed.yml').dmg.sign,true)
   const macos = fs.readFileSync('scripts/verify-macos.sh','utf8')
   assert.match(macos,/codesign --verify --deep --strict/)
   assert.match(macos,/xcrun stapler validate "\$app"/)
