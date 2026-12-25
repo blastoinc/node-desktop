@@ -7,12 +7,15 @@ const {createHash} = require('node:crypto')
 const {execFileSync} = require('node:child_process')
 const yaml = require('yaml')
 const check = require('../scripts/check-signing')
-const {signPackages} = require('../scripts/sign-linux')
+const prepare = require('../scripts/prepare-macos-signing')
+const {signPackages, signChecksums, publicKeyName} = require('../scripts/sign-linux')
 const windows = require('../scripts/windows-signing')
 
 const id = '00000000-0000-0000-0000-000000000000'
 const complete = {
-  darwin:{CSC_LINK:'cert',CSC_KEY_PASSWORD:'secret',APPLE_ID:'a@example.org',APPLE_APP_SPECIFIC_PASSWORD:'secret',APPLE_TEAM_ID:'ABCDE12345'},
+  darwin:{MACOS_CERTIFICATE_P12:'cert',MACOS_CERTIFICATE_PASSWORD:'secret',
+    APPLE_API_KEY_P8:'-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----',
+    APPLE_API_KEY_ID:'ABCDE12345',APPLE_API_ISSUER_ID:id},
   linux:{LINUX_GPG_PRIVATE_KEY:'-----BEGIN PGP PRIVATE KEY BLOCK-----',LINUX_GPG_PASSPHRASE:'secret',LINUX_GPG_FINGERPRINT:'A'.repeat(40)},
   win32:{AZURE_SIGNING_ENDPOINT:'https://eus.codesigning.azure.net',AZURE_SIGNING_ACCOUNT:'account',AZURE_CERTIFICATE_PROFILE:'profile',
     AZURE_CLIENT_ID:id,AZURE_TENANT_ID:id,AZURE_SUBSCRIPTION_ID:id,AZURE_SIGNER_NAME:'Publisher'}
@@ -33,17 +36,48 @@ test('signing requires every credential and never prints values',()=>{
     error.message.includes('Invalid format: AZURE_SIGNING_ENDPOINT.') && !error.message.includes('private.example'))
 })
 
-test('signing is off by default and separate from CI',()=>{
+test('macOS signing maps uniform secrets onto electron-builder without printing them',t=>{
+  const dir = temp(t)
+  const mapped = prepare(complete.darwin, dir)
+  assert.equal(mapped.CSC_LINK,'cert')
+  assert.equal(mapped.CSC_KEY_PASSWORD,'secret')
+  assert.equal(mapped.APPLE_API_KEY_ID,'ABCDE12345')
+  assert.equal(mapped.APPLE_API_ISSUER,id)
+  assert.equal(fs.readFileSync(mapped.APPLE_API_KEY,'utf8').includes('BEGIN PRIVATE KEY'),true)
+})
+
+test('release signing fails closed and CI stays unsigned',()=>{
   const read = file=>yaml.parse(fs.readFileSync(file,'utf8'))
+  const release = fs.readFileSync('.github/workflows/release.yml','utf8')
   const {on,jobs} = read('.github/workflows/release.yml')
   assert.deepEqual(Object.keys(on),['workflow_dispatch'])
-  assert.equal(on.workflow_dispatch.inputs.sign.default,false)
+  assert.equal(on.workflow_dispatch.inputs.sign,undefined)
   assert.equal(on.workflow_dispatch.inputs.draft_release.default,false)
-  for (const step of jobs.package.steps)
-    if (/secrets\.|vars\./.test(JSON.stringify(step))) assert.match(step.if,/^inputs\.sign && /)
+  assert.match(release,/node scripts\/check-signing\.js/)
+  assert.match(release,/MACOS_CERTIFICATE_P12/)
+  assert.match(release,/MACOS_CERTIFICATE_PASSWORD/)
+  assert.match(release,/APPLE_API_KEY_P8/)
+  assert.match(release,/APPLE_API_KEY_ID/)
+  assert.match(release,/APPLE_API_ISSUER_ID/)
+  assert.match(release,/LINUX_GPG_PRIVATE_KEY/)
+  assert.match(release,/LINUX_GPG_PASSPHRASE/)
+  assert.match(release,/LINUX_GPG_FINGERPRINT/)
+  assert.match(release,/AZURE_CLIENT_ID/)
+  assert.match(release,/AZURE_TENANT_ID/)
+  assert.match(release,/AZURE_SUBSCRIPTION_ID/)
+  assert.match(release,/AZURE_SIGNING_ENDPOINT/)
+  assert.match(release,/AZURE_SIGNING_ACCOUNT/)
+  assert.match(release,/AZURE_CERTIFICATE_PROFILE/)
+  assert.match(release,/SHA256SUMS\.asc/)
+  assert.match(release,/blasto-release-key\.asc/)
+  assert.doesNotMatch(release,/MAC_CERTIFICATE|MAC_PASSWORD|APPLE_APP_SPECIFIC_PASSWORD|CSC_LINK/)
+  assert.doesNotMatch(release,/npm run build\n/)
+  assert.equal(jobs.package.steps.some(step=>step.run === 'npm run build'),false)
   assert.doesNotMatch(fs.readFileSync('.github/workflows/ci.yml','utf8'),/secrets\.|vars\./)
   assert.equal(read('electron-builder.yml').forceCodeSigning,undefined)
   assert.equal(read('electron-builder.signed.yml').forceCodeSigning,true)
+  assert.equal(read('electron-builder.yml').mac.hardenedRuntime,true)
+  assert.equal(read('electron-builder.signed.yml').mac.notarize,true)
 })
 
 test('Linux signatures verify against the exported public key',{skip:process.platform !== 'linux'},t=>{
@@ -62,8 +96,12 @@ test('Linux signatures verify against the exported public key',{skip:process.pla
   const file = path.join(dir,'Blasto-Node-1.0.0-amd64.deb')
   fs.writeFileSync(file,'package')
   const files = signPackages([file],dir,env)
-  assert.deepEqual(files.map(f=>path.basename(f)),['Blasto-Node-1.0.0-amd64.deb.asc','Blasto-Node-signing-key.asc'])
+  assert.deepEqual(files.map(f=>path.basename(f)),['Blasto-Node-1.0.0-amd64.deb.asc',publicKeyName])
+  assert.equal(publicKeyName,'blasto-release-key.asc')
   assert.doesNotMatch(fs.readFileSync(files[1],'utf8'),/PRIVATE KEY/)
+  const checksums = signChecksums(dir,env)
+  assert.deepEqual(checksums.map(f=>path.basename(f)),['SHA256SUMS','SHA256SUMS.asc',publicKeyName])
+  assert.match(fs.readFileSync(checksums[0],'utf8'),/Blasto-Node-1\.0\.0-amd64\.deb/)
   assert.throws(()=>signPackages([file],dir,{...env,LINUX_GPG_PASSPHRASE:'wrong'}))
   assert.throws(()=>signPackages([file],dir,{...env,LINUX_GPG_FINGERPRINT:'A'.repeat(40)}))
 })
