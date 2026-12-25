@@ -2,11 +2,11 @@ const guid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const present = /\S/
 const required = {
   darwin: {
-    CSC_LINK: present,
-    CSC_KEY_PASSWORD: present,
-    APPLE_ID: present,
-    APPLE_APP_SPECIFIC_PASSWORD: present,
-    APPLE_TEAM_ID: /^[A-Z0-9]{10}$/
+    MACOS_CERTIFICATE_P12: present,
+    MACOS_CERTIFICATE_PASSWORD: present,
+    APPLE_API_KEY_P8: /BEGIN PRIVATE KEY/,
+    APPLE_API_KEY_ID: /^[A-Z0-9]{10}$/,
+    APPLE_API_ISSUER_ID: guid
   },
   linux: {
     LINUX_GPG_PRIVATE_KEY: /BEGIN PGP PRIVATE KEY BLOCK/,

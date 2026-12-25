@@ -89,7 +89,10 @@ test('packaging uses the bundle while development uses source',()=>{
   assert.equal(signed.extraMetadata,undefined)
   const {main,scripts} = require('../package.json')
   assert.equal(main,'src/main/index.js')
-  for (const name of ['build','build:signed']) assert.match(scripts[name],/node scripts\/bundle-app\.js && electron-builder/)
+  assert.match(scripts.build,/node scripts\/bundle-app\.js && electron-builder/)
+  assert.equal(scripts['build:signed'],'node scripts/build-signed.js')
+  assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/bundle-app\.js/)
+  assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/electron-builder/)
   for (const file of [paths.page,paths.preload,paths.asset('tray-icon.png'),paths.asset('icon-256.png')]) assert.ok(fs.existsSync(file),file)
   for (const workflow of ['ci','release']) {
     const steps = read('.github/workflows/' + workflow + '.yml').jobs.package.steps

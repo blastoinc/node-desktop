@@ -7,10 +7,9 @@
 
 | Option | Default | Result |
 | --- | --- | --- |
-| **sign** | Off | Signs and verifies every package. Fails if any credential is missing. |
-| **draft_release** | Off | Saves the signed packages and `SHA256SUMS` in a draft GitHub Release named after the package version. Requires **sign**. |
+| **draft_release** | Off | Saves the signed packages, `SHA256SUMS`, `SHA256SUMS.asc` and `blasto-release-key.asc` in a draft GitHub Release named after the package version. |
 
-With both options off, the workflow builds unsigned packages as workflow artifacts. Pushing a tag does not start a release.
+The workflow always signs and verifies every package. It fails if any signing credential is missing. With **draft_release** off, it keeps the signed packages as workflow artifacts. Pushing a tag does not start a release.
 
 5. Download the packages for macOS (arm64 and x64 DMG and ZIP), Windows (x64 NSIS) and Linux (x64 AppImage and deb). On each target OS check the signature, fresh registration, browser callback on a compatible deployment, each mode, offline help, English and Spanish menus, login startup after signing out, service removal and revocation. Keep the AppImage in a stable location. Confirm both macOS architectures and all assets.
 6. Publish the draft. This creates the version tag on the commit that was built. Then follow [public downloads](#public-downloads).
@@ -43,8 +42,10 @@ Do this only after the GitHub Release is approved. Upload the exact files from t
 version=1.0.0
 mkdir release && cd release
 gh release download "v$version" --repo blastoinc/node-desktop
+gpg --import blasto-release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-for file in *.dmg *.zip *.exe *.AppImage *.deb *.asc SHA256SUMS; do
+for file in *.dmg *.zip *.exe *.AppImage *.deb *.asc SHA256SUMS blasto-release-key.asc; do
   npx wrangler r2 object put "blasto-downloads/node-desktop/v$version/$file" --file "$file" --remote
 done
 ```
