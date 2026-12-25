@@ -15,10 +15,10 @@ const id = '00000000-0000-0000-0000-000000000000'
 const complete = {
   darwin:{MACOS_CERTIFICATE_P12:'cert',MACOS_CERTIFICATE_PASSWORD:'secret',
     APPLE_API_KEY_P8:'-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----',
-    APPLE_API_KEY_ID:'ABCDE12345',APPLE_API_ISSUER_ID:id},
+    APPLE_API_KEY_ID:'ABCDE12345',APPLE_API_ISSUER_ID:id,APPLE_TEAM_ID:'ABCDE12345'},
   linux:{LINUX_GPG_PRIVATE_KEY:'-----BEGIN PGP PRIVATE KEY BLOCK-----',LINUX_GPG_PASSPHRASE:'secret',LINUX_GPG_FINGERPRINT:'A'.repeat(40)},
   win32:{AZURE_SIGNING_ENDPOINT:'https://eus.codesigning.azure.net',AZURE_SIGNING_ACCOUNT:'account',AZURE_CERTIFICATE_PROFILE:'profile',
-    AZURE_CLIENT_ID:id,AZURE_TENANT_ID:id,AZURE_SUBSCRIPTION_ID:id,AZURE_SIGNER_NAME:'Publisher'}
+    AZURE_CLIENT_ID:id,AZURE_TENANT_ID:id,AZURE_SUBSCRIPTION_ID:id}
 }
 function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sign-'))
@@ -32,6 +32,8 @@ test('signing requires every credential and never prints values',()=>{
     for (const name of Object.keys(env))
       assert.throws(()=>check(platform,{...env,[name]:''}),error=>error.message.includes('Missing: ' + name + '.'))
   }
+  check('win32',{...complete.win32,AZURE_SIGNER_NAME:'Publisher'})
+  check('win32',complete.win32)
   assert.throws(()=>check('win32',{...complete.win32,AZURE_SIGNING_ENDPOINT:'http://private.example'}),error=>
     error.message.includes('Invalid format: AZURE_SIGNING_ENDPOINT.') && !error.message.includes('private.example'))
 })
@@ -43,6 +45,7 @@ test('macOS signing maps uniform secrets onto electron-builder without printing 
   assert.equal(mapped.CSC_KEY_PASSWORD,'secret')
   assert.equal(mapped.APPLE_API_KEY_ID,'ABCDE12345')
   assert.equal(mapped.APPLE_API_ISSUER,id)
+  assert.equal(mapped.APPLE_TEAM_ID,'ABCDE12345')
   assert.equal(fs.readFileSync(mapped.APPLE_API_KEY,'utf8').includes('BEGIN PRIVATE KEY'),true)
 })
 
@@ -50,27 +53,38 @@ test('release signing fails closed and CI stays unsigned',()=>{
   const read = file=>yaml.parse(fs.readFileSync(file,'utf8'))
   const release = fs.readFileSync('.github/workflows/release.yml','utf8')
   const {on,jobs} = read('.github/workflows/release.yml')
-  assert.deepEqual(Object.keys(on),['workflow_dispatch'])
+  assert.deepEqual(Object.keys(on).sort(),['push','workflow_dispatch'])
+  assert.deepEqual(on.push.tags,['v*'])
   assert.equal(on.workflow_dispatch.inputs.sign,undefined)
   assert.equal(on.workflow_dispatch.inputs.draft_release.default,false)
   assert.match(release,/node scripts\/check-signing\.js/)
   assert.match(release,/MACOS_CERTIFICATE_P12/)
   assert.match(release,/MACOS_CERTIFICATE_PASSWORD/)
   assert.match(release,/APPLE_API_KEY_P8/)
-  assert.match(release,/APPLE_API_KEY_ID/)
-  assert.match(release,/APPLE_API_ISSUER_ID/)
+  assert.match(release,/vars\.APPLE_API_KEY_ID/)
+  assert.match(release,/vars\.APPLE_API_ISSUER_ID/)
+  assert.match(release,/vars\.APPLE_TEAM_ID/)
   assert.match(release,/LINUX_GPG_PRIVATE_KEY/)
   assert.match(release,/LINUX_GPG_PASSPHRASE/)
   assert.match(release,/LINUX_GPG_FINGERPRINT/)
-  assert.match(release,/AZURE_CLIENT_ID/)
-  assert.match(release,/AZURE_TENANT_ID/)
-  assert.match(release,/AZURE_SUBSCRIPTION_ID/)
-  assert.match(release,/AZURE_SIGNING_ENDPOINT/)
-  assert.match(release,/AZURE_SIGNING_ACCOUNT/)
-  assert.match(release,/AZURE_CERTIFICATE_PROFILE/)
+  assert.match(release,/vars\.AZURE_CLIENT_ID/)
+  assert.match(release,/vars\.AZURE_TENANT_ID/)
+  assert.match(release,/vars\.AZURE_SUBSCRIPTION_ID/)
+  assert.match(release,/vars\.AZURE_SIGNING_ENDPOINT/)
+  assert.match(release,/vars\.AZURE_SIGNING_ACCOUNT/)
+  assert.match(release,/vars\.AZURE_CERTIFICATE_PROFILE/)
+  assert.match(release,/secrets\.AZURE_SIGNER_NAME/)
   assert.match(release,/SHA256SUMS\.asc/)
   assert.match(release,/blasto-release-key\.asc/)
+  assert.match(release,/scripts\/verify-macos\.sh/)
+  assert.match(release,/timestamp-rfc3161: http:\/\/timestamp\.acs\.microsoft\.com/)
+  assert.match(release,/file-digest: SHA256/)
+  assert.match(release,/timestamp-digest: SHA256/)
   assert.doesNotMatch(release,/MAC_CERTIFICATE|MAC_PASSWORD|APPLE_APP_SPECIFIC_PASSWORD|CSC_LINK/)
+  assert.doesNotMatch(release,/environment:/)
+  assert.doesNotMatch(release,/secrets\.AZURE_CLIENT_ID|secrets\.AZURE_TENANT_ID|secrets\.AZURE_SUBSCRIPTION_ID/)
+  assert.doesNotMatch(release,/secrets\.AZURE_SIGNING_ENDPOINT|secrets\.AZURE_SIGNING_ACCOUNT|secrets\.AZURE_CERTIFICATE_PROFILE/)
+  assert.doesNotMatch(release,/secrets\.APPLE_API_KEY_ID|secrets\.APPLE_API_ISSUER_ID|secrets\.APPLE_TEAM_ID/)
   assert.doesNotMatch(release,/npm run build\n/)
   assert.equal(jobs.package.steps.some(step=>step.run === 'npm run build'),false)
   assert.doesNotMatch(fs.readFileSync('.github/workflows/ci.yml','utf8'),/secrets\.|vars\./)
@@ -78,6 +92,22 @@ test('release signing fails closed and CI stays unsigned',()=>{
   assert.equal(read('electron-builder.signed.yml').forceCodeSigning,true)
   assert.equal(read('electron-builder.yml').mac.hardenedRuntime,true)
   assert.equal(read('electron-builder.signed.yml').mac.notarize,true)
+  assert.equal(read('electron-builder.yml').dmg,undefined)
+  assert.equal(read('electron-builder.signed.yml').dmg.sign,true)
+  const macos = fs.readFileSync('scripts/verify-macos.sh','utf8')
+  assert.match(macos,/codesign --verify --deep --strict/)
+  assert.match(macos,/xcrun stapler validate "\$app"/)
+  assert.match(macos,/xcrun stapler validate "\$dmg"/)
+  assert.match(macos,/spctl --assess/)
+  const windowsVerify = fs.readFileSync('scripts/verify-windows.ps1','utf8')
+  assert.match(windowsVerify,/Status -ne 'Valid'/)
+  assert.match(windowsVerify,/TimeStamperCertificate/)
+  assert.match(windowsVerify,/AZURE_SIGNER_NAME/)
+  assert.match(fs.readFileSync('scripts/notarize-macos.js','utf8'),/stapler', 'staple'/)
+  assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/notarize-macos\.js/)
+  assert.equal(JSON.parse(fs.readFileSync('spec/service.blastospec','utf8')).signing.docs,'docs/CODE_SIGNING.md')
+  assert.match(fs.readFileSync('docs/CODE_SIGNING.md','utf8'),/APPLE_TEAM_ID/)
+  assert.doesNotMatch(fs.readFileSync('docs/CODE_SIGNING.md','utf8'),/\u2014/)
 })
 
 test('Linux signatures verify against the exported public key',{skip:process.platform !== 'linux'},t=>{

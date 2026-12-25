@@ -6,7 +6,8 @@ const required = {
     MACOS_CERTIFICATE_PASSWORD: present,
     APPLE_API_KEY_P8: /BEGIN PRIVATE KEY/,
     APPLE_API_KEY_ID: /^[A-Z0-9]{10}$/,
-    APPLE_API_ISSUER_ID: guid
+    APPLE_API_ISSUER_ID: guid,
+    APPLE_TEAM_ID: /^[A-Z0-9]{10}$/
   },
   linux: {
     LINUX_GPG_PRIVATE_KEY: /BEGIN PGP PRIVATE KEY BLOCK/,
@@ -19,8 +20,7 @@ const required = {
     AZURE_CERTIFICATE_PROFILE: present,
     AZURE_CLIENT_ID: guid,
     AZURE_TENANT_ID: guid,
-    AZURE_SUBSCRIPTION_ID: guid,
-    AZURE_SIGNER_NAME: present
+    AZURE_SUBSCRIPTION_ID: guid
   }
 }
 
@@ -33,7 +33,7 @@ function check(platform = process.platform, env = process.env) {
   const problems = []
   if (missing.length) problems.push('Missing: ' + missing.join(', ') + '.')
   if (invalid.length) problems.push('Invalid format: ' + invalid.join(', ') + '.')
-  if (problems.length) throw Error('Signing is on, but its settings are incomplete. ' + problems.join(' ') + ' See docs/SIGNING.md.')
+  if (problems.length) throw Error('Signing is on, but its settings are incomplete. ' + problems.join(' ') + ' See docs/CODE_SIGNING.md.')
 }
 
 if (require.main === module) {

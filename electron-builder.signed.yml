@@ -3,6 +3,8 @@ extends: electron-builder.yml
 forceCodeSigning: true
 mac:
   notarize: true
+dmg:
+  sign: true
 win:
   signtoolOptions:
     sign: ./scripts/windows-signing.js

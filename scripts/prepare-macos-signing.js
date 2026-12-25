@@ -13,7 +13,8 @@ function prepare(env = process.env, dir = fs.mkdtempSync(path.join(os.tmpdir(),'
     CSC_KEY_PASSWORD: env.MACOS_CERTIFICATE_PASSWORD,
     APPLE_API_KEY: key,
     APPLE_API_KEY_ID: env.APPLE_API_KEY_ID.trim(),
-    APPLE_API_ISSUER: env.APPLE_API_ISSUER_ID.trim()
+    APPLE_API_ISSUER: env.APPLE_API_ISSUER_ID.trim(),
+    APPLE_TEAM_ID: env.APPLE_TEAM_ID.trim()
   }
 }
 

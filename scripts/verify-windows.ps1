@@ -1,6 +1,5 @@
 # Installs the package to check the signatures customers receive. Use a disposable machine.
 $ErrorActionPreference = 'Stop'
-if ([string]::IsNullOrWhiteSpace($env:AZURE_SIGNER_NAME)) { throw 'Set AZURE_SIGNER_NAME.' }
 
 function Assert-Signature([string] $Path) {
     $signature = Get-AuthenticodeSignature -LiteralPath $Path
@@ -9,9 +8,16 @@ function Assert-Signature([string] $Path) {
     }
     $name = $signature.SignerCertificate.GetNameInfo(
         [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-    if ($name -cne $env:AZURE_SIGNER_NAME) { throw "Unexpected publisher on $Path." }
+    if ([string]::IsNullOrWhiteSpace($name)) { throw "The signed binary $Path has an empty publisher." }
+    if (![string]::IsNullOrWhiteSpace($env:AZURE_SIGNER_NAME) -and $name -cne $env:AZURE_SIGNER_NAME) {
+        throw "Unexpected publisher on $Path."
+    }
     Write-Host "Verified $Path"
 }
+
+$unpacked = @(Get-ChildItem dist/win-unpacked/*.exe)
+if ($unpacked.Count -lt 1) { throw 'Expected the signed app executable before the installer check.' }
+foreach ($file in $unpacked) { Assert-Signature $file.FullName }
 
 $installers = @(Get-ChildItem dist/Blasto-Node-*.exe)
 if ($installers.Count -ne 1) { throw "Expected one installer, found $($installers.Count)." }

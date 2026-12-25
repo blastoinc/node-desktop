@@ -21,7 +21,7 @@ For manual connections, only the node token is retained. Electron safeStorage en
 
 ## Repository
 
-CommonJS main modules own networking, storage, native services and telemetry. The sandboxed renderer uses a small IPC bridge. The frozen English and Spanish guides ship with the app. See [release instructions](docs/DESKTOP_RELEASE.md), [code signing setup](docs/SIGNING.md) and [service contract](spec/service.blastospec).
+CommonJS main modules own networking, storage, native services and telemetry. The sandboxed renderer uses a small IPC bridge. The frozen English and Spanish guides ship with the app. See [release instructions](docs/DESKTOP_RELEASE.md), [code signing setup](docs/CODE_SIGNING.md) and [service contract](spec/service.blastospec).
 
 Node 22 or newer is required. GitHub Actions installs dependencies, runs syntax and branding checks, runs the Node test suite and packages all three platforms. Keep local checks to `node scripts/generate-icons.js` and `node scripts/check-syntax.js`.
 
