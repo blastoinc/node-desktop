@@ -175,3 +175,9 @@ test('A code span closes only with a run of the same length',()=>{
   assert.equal(renderMarkdown('Use ``a ` b`` and `c`'),'<p>Use <code>a ` b</code> and <code>c</code></p>')
   assert.equal(renderMarkdown('Use ``a` here'),'<p>Use ``a` here</p>')
 })
+
+test('Every list-like line is consumed, so a long number cannot hang the app',()=>{
+  assert.equal(renderMarkdown('1234567890. text'),'<p>1234567890. text</p>')
+  assert.equal(renderMarkdown('123456789. text'),'<ol start="123456789"><li>text</li></ol>')
+  assert.equal(renderMarkdown('- a\u2028b'),'<ul><li>a\u2028b</li></ul>')
+})

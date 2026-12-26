@@ -184,7 +184,7 @@
   }
 
   function listMarker(line) {
-    const match = String(line || '').match(/^(\s*)(?:([-*+])|(\d{1,9})\.)\s+(\S.*)$/)
+    const match = String(line || '').match(/^(\s*)(?:([-*+])|(\d{1,9})\.)\s+(\S[^]*)$/)
     if (!match) return null
     return {
       indent: match[1].replace(/\t/g, '    ').length,
@@ -298,14 +298,10 @@
         html.push('<blockquote>' + renderBlocks(quoted.join('\n'), depth + 1) + '</blockquote>')
         continue
       }
-      if (/^[-*+]\s+\S/.test(line)) {
-        const list = renderList(lines, index, false)
-        html.push(list.html)
-        index = list.next
-        continue
-      }
-      if (/^\d+\.\s+\S/.test(line)) {
-        const list = renderList(lines, index, true)
+      // The list reader uses the same test, so a list always takes at least one line.
+      const marker = listMarker(line)
+      if (marker) {
+        const list = renderList(lines, index, marker.ordered)
         html.push(list.html)
         index = list.next
         continue
