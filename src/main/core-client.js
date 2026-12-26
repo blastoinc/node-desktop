@@ -8,6 +8,13 @@ function normalizeUrl(input, backend = false) {
   return url.href.replace(/\/+$/, '')
 }
 
+function normalizeBlastoUrl(input) {
+  const value = String(input || '').trim()
+  if (!value) throw Error('url')
+  const withProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) ? value : 'https://' + value
+  return normalizeUrl(withProtocol)
+}
+
 function httpsUrl(value) {
   try {
     const url = new URL(value)
@@ -102,4 +109,4 @@ class CoreClient {
   revoke(token,id) { return this.call('nodes/'+encodeURIComponent(id)+'/revoke',token,{}) }
   ask(token,data) { return this.call('help/ask',token,data) }
 }
-module.exports = {CoreClient,normalizeUrl,httpsUrl}
+module.exports = {CoreClient,normalizeUrl,normalizeBlastoUrl,httpsUrl}

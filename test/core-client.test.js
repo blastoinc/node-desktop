@@ -1,11 +1,19 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {CoreClient,normalizeUrl} = require('../src/main/core-client')
+const {CoreClient,normalizeUrl,normalizeBlastoUrl} = require('../src/main/core-client')
 const {mint} = require('../src/main/auth')
 test('normalizes base paths and rejects credential leaks',()=>{
   assert.equal(normalizeUrl(' https://EXAMPLE.com/core/// '),'https://example.com/core')
   assert.equal(normalizeUrl('http://127.0.0.1:3000/'),'http://127.0.0.1:3000')
   for (const url of ['file:///tmp','http://remote.test','https://x?a','https://a:b@example.org']) assert.throws(()=>normalizeUrl(url))
+})
+test('bare Blasto hosts become HTTPS and loopback HTTP stays explicit',()=>{
+  assert.equal(normalizeBlastoUrl('core.example.org'),'https://core.example.org')
+  assert.equal(normalizeBlastoUrl(' https://core.example.org/base/// '),'https://core.example.org/base')
+  assert.equal(normalizeBlastoUrl('http://localhost:8765'),'http://localhost:8765')
+  assert.equal(normalizeBlastoUrl('http://127.0.0.1:8765'),'http://127.0.0.1:8765')
+  assert.throws(()=>normalizeBlastoUrl(''))
+  assert.throws(()=>normalizeBlastoUrl('http://core.example.org'))
 })
 test('discovery tolerates missing capabilities and extra health fields',async()=>{
   const c = new CoreClient('https://example.org',async url=>url.endsWith('/health')?

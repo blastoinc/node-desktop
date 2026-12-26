@@ -1,8 +1,9 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
-const {Store} = require('./store')
-const {CoreClient,normalizeUrl} = require('./core-client')
+const {Store,ROLES} = require('./store')
+const {CoreClient,normalizeUrl,normalizeBlastoUrl} = require('./core-client')
+const {SharedAccounts,accountId} = require('./shared-accounts')
 const {Auth,mint} = require('./auth')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
@@ -18,8 +19,9 @@ const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
-const coreFor = base => new CoreClient(base,stack.localRequest.bind(null,stackDir))
+const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
 const auth = new Auth()
+let accounts,sessionToken,loginError=false,addingAccount=false,syncing=false
 function start(client,p,token) {
   const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     runtime.stop()
@@ -72,19 +74,93 @@ function applyNativeTheme() {
   nativeTheme.themeSource = store.data.theme_preference
   if (win && !win.isDestroyed()) win.setBackgroundColor(canvasColor(appearance()))
 }
+function applyCore(url) {
+  if (!url) return
+  store.data.lastBlastoUrl = url
+  for (const role of ROLES) store.data.profiles[role].core = url
+  store.save()
+}
+function identityFrom(me,token,core) {
+  const user = me.user && typeof me.user === 'object' ? me.user : me
+  const email = user.email || user.username || user.login || me.login || 'account'
+  const subject = user.id || user.sub || email
+  return {
+    id:accountId(core,email || subject),
+    baseUrl:core,coreUrl:core,email,subject,
+    displayName:user.display_name || user.displayName || user.username || email,
+    avatarUrl:user.avatarUrl || user.avatar_url || '',
+    tokens:{
+      accessToken:token,
+      refreshToken:me.refreshToken || me.refresh_token || user.refreshToken || null,
+      expiresAt:me.expiresAt || me.expires_at || user.expiresAt || null,
+      idToken:me.idToken || me.id_token || user.idToken || null,
+      sessionCookie:me.sessionCookie || me.session_cookie || null
+    }
+  }
+}
+async function rememberAccount(core,token) {
+  const me = await coreFor(core).me(token)
+  if (me.authenticated === false) throw Error('401')
+  const account = accounts.upsert(identityFrom(me,token,core))
+  sessionToken = token
+  loginError = false
+  addingAccount = false
+  applyCore(core)
+  return account
+}
+function signedIn() {
+  return !!(accounts?.active()?.tokens?.accessToken || store.token() || sessionToken)
+}
+async function restoreShared() {
+  const active = accounts.active()
+  if (!active?.tokens?.accessToken) {
+    if (!store.token()) sessionToken = null
+    return false
+  }
+  sessionToken = active.tokens.accessToken
+  applyCore(active.coreUrl || active.baseUrl)
+  loginError = false
+  return true
+}
+async function dropNodeSession() {
+  auth.pending = null
+  runtime.stop()
+  runtime.metrics = runtime.last = undefined
+  const p = store.current
+  store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
+}
+async function adoptAccount(account) {
+  sessionToken = account?.tokens?.accessToken || null
+  if (account) applyCore(account.coreUrl || account.baseUrl)
+  await dropNodeSession()
+  if (!sessionToken) return
+  try {
+    const p = store.current
+    if (p.core) {
+      const ready = p.role === 'worker' ? path.isAbsolute(p.workspace) && p.providers?.length
+        : p.role === 'file_server' ? path.isAbsolute(p.storage)
+        : !!p.backend && !!p.endpoint
+      if (ready) await register(p,sessionToken,'account')
+    }
+  } catch {}
+}
 function state() {
-  const {language,theme_preference,auto,installed} = store.data
+  const {language,theme_preference,auto,installed,lastBlastoUrl} = store.data
   const {status,metrics,last} = runtime
+  const shared = accounts ? accounts.publicState() : {accounts:[],active:null,activeAccountId:null}
+  const signed = signedIn()
   return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
     canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
-    registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
+    registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
+    signedIn:signed,login:!signed || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
+    accounts:shared.accounts,activeAccount:shared.active}
 }
 async function refreshLicense() {
   const token = store.token()
   if (runtime.billing) { licenseKey = 'licensePaused'; return }
-  if (!token) { licenseKey = 'licenseUnknown'; return }
+  if (!token || !store.current.core) { licenseKey = 'licenseUnknown'; return }
   try {
     const result = await coreFor(store.current.core).licenseStatus(token)
     if (!result) licenseKey = 'licenseUnknown'
@@ -117,7 +193,7 @@ function open(view) {
 }
 function validate(input) {
   const {role,node_id} = store.current
-  const core = normalizeUrl(input.core)
+  const core = normalizeBlastoUrl(input.core)
   if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
   const max_concurrency = Number.isInteger(input.max_concurrency) ? input.max_concurrency : store.current.max_concurrency
   const labels = Array.isArray(input.labels) ? input.labels : store.current.labels
@@ -161,16 +237,20 @@ async function register(p,credential,kind) {
 async function execute(action,value) {
   const p = store.current
   const token = store.token()
-  const client = coreFor(p.core)
+  const client = p.core ? coreFor(p.core) : null
   switch (action) {
     case 'stack': return installStack({...value,mode:stack.config().mode})
     case 'admin':
+      if (!p.core) throw Error('url')
       return shell.openExternal(adminUrl(p.core))
     case 'setupChecklist':
-      return shell.openExternal(setupChecklistUrl(value || p.core))
+      if (!(value || p.core || store.data.lastBlastoUrl)) throw Error('url')
+      return shell.openExternal(setupChecklistUrl(value || p.core || store.data.lastBlastoUrl))
     case 'seePlans': {
       if (runtime.free?.upgradeUrl) return shell.openExternal(runtime.free.upgradeUrl)
-      return shell.openExternal(normalizeUrl(runtime.free?.base || p.core))
+      const target = runtime.free?.base || p.core || store.data.lastBlastoUrl
+      if (!target) throw Error('url')
+      return shell.openExternal(normalizeBlastoUrl(target))
     }
     case 'signIn': {
       const attempted = value ? validate(value) : (runtime.free?.profile || p)
@@ -188,7 +268,7 @@ async function execute(action,value) {
     case 'recheck': {
       const locked = runtime.billing
       if (!locked) return
-      if (locked.base === p.core && token) {
+      if (locked.base === p.core && token && client) {
         await start(client,p,token)
         await refreshLicense()
         return
@@ -222,18 +302,84 @@ async function execute(action,value) {
       if (token) throw Error('disconnectFirst')
       await shell.openExternal(auth.begin(validate(value)))
       return
-    case 'callback': return register(value.profile,value.token,'account')
+    case 'signInCore': {
+      try {
+        const core = normalizeBlastoUrl(value)
+        store.data.lastBlastoUrl = core
+        store.save()
+        await coreFor(core).discover()
+        loginError = false
+        await shell.openExternal(auth.begin({...store.current,core}))
+        publish()
+        return
+      } catch (err) {
+        loginError = true
+        publish()
+        throw err
+      }
+    }
+    case 'addAccount':
+      addingAccount = true
+      loginError = false
+      publish()
+      return
+    case 'cancelAddAccount':
+      addingAccount = false
+      loginError = false
+      publish()
+      return
+    case 'switchAccount': {
+      const account = accounts.activate(value)
+      await adoptAccount(account)
+      publish(store.token() ? 'dashboard' : 'setup')
+      return
+    }
+    case 'signOutAccount': {
+      const next = accounts.signOut()
+      sessionToken = null
+      await dropNodeSession()
+      if (next) await adoptAccount(next)
+      publish(next ? (store.token() ? 'dashboard' : 'setup') : undefined)
+      return
+    }
+    case 'signOutAll':
+      accounts.signOutAll()
+      sessionToken = null
+      addingAccount = false
+      await dropNodeSession()
+      publish()
+      return
+    case 'registerSession': {
+      if (!sessionToken) throw Error('needsToken')
+      return register(validate(value),sessionToken,'account')
+    }
+    case 'callback': {
+      try {
+        await rememberAccount(value.profile.core,value.token)
+        try { return await register(value.profile,value.token,'account') }
+        catch (err) {
+          if (err.message === 'invalid') { publish('setup'); return }
+          throw err
+        }
+      } catch (err) {
+        loginError = true
+        publish()
+        throw err
+      }
+    }
     case 'register': return register(validate(value.profile),value.token,value.kind === 'node'?'node':'account')
     case 'save': return register(validate(value),null,'save')
     case 'start':
     case 'restart':
       if (!token) throw Error('needsToken')
+      if (!client) throw Error('url')
       if (action === 'restart') runtime.stop()
       start(client,p,token)
       await refreshLicense()
       return
     case 'stop': runtime.stop(); return
     case 'revoke':
+      if (!client) throw Error('url')
       await client.revoke(value.trim() || token,p.node_id)
       // Fall through to remove local credentials only after success.
     case 'disconnect':
@@ -273,7 +419,19 @@ async function dispatch(action,value) {
       await refreshLicense()
       return state()
     case 'folder': return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]
-    case 'test': await coreFor(value).discover(); return true
+    case 'test': {
+      try {
+        const core = normalizeBlastoUrl(value)
+        store.data.lastBlastoUrl = core
+        store.save()
+        await coreFor(core).discover()
+        loginError = false
+        return true
+      } catch (err) {
+        loginError = true
+        throw err
+      }
+    }
     case 'detect': return detect()
     case 'detectRole': {
       const result = await detectRole()
@@ -297,11 +455,14 @@ function receive(link) {
   const result = auth.consume(link)
   if (!result) return
   open()
-  command('callback',result).catch(()=>publish(undefined,'failed'))
+  command('callback',result).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
 async function ready() {
   const language = app.getLocale().startsWith('es') ? 'es':'en'
   store = new Store(app.getPath('userData'),require('electron').safeStorage,language)
+  accounts = new SharedAccounts()
+  await restoreShared()
+  if (sessionToken && !store.token()) await adoptAccount(accounts.active())
   applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
   const background = process.argv.includes('--background')
@@ -319,6 +480,8 @@ async function ready() {
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })
+  win.on('focus',()=>{ syncShared().catch(()=>{}) })
+  accounts.watch(()=>{ syncShared().catch(()=>{}) })
   ipcMain.handle('node:command',async (event,action,value)=>{
     if (event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== page || action === 'callback') throw Error('IPC')
     try { return {result:await command(action,value)} }
@@ -333,6 +496,24 @@ async function ready() {
   if (process.argv.includes('--local-stack')) {
     await command('stack',{}).catch(()=>publish(undefined,'stackFailed'))
   } else if (background && store.token()) await command('start')
+}
+async function syncShared() {
+  if (!accounts || syncing) return
+  syncing = true
+  try {
+    const before = sessionToken
+    const restored = await restoreShared()
+    const active = accounts.active()
+    if (restored && active?.tokens?.accessToken && active.tokens.accessToken !== before) {
+      await adoptAccount(active)
+    } else if (!restored && before) {
+      sessionToken = null
+      await dropNodeSession()
+    } else if (!restored && !store.token()) {
+      sessionToken = null
+    }
+    publish()
+  } finally { syncing = false }
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {

@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
-let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0
+let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false
 const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
 function element(tag,text) {
   const el = document.createElement(tag)
@@ -54,10 +54,50 @@ function date(time) {
 function fill() {
   const p = data.profile
   for (const key of ['workspace','backend','endpoint','core','providers']) $(key).value = p[key] ?? ''
+  if (!$('core').value) $('core').value = data.lastBlastoUrl || ''
   $('storageDir').value = p.storage ?? ''
   $('auto').checked = data.auto
   $('found').textContent = '-'
   $('admin').value = ''
+  if (!$('blastoUrl').value) $('blastoUrl').value = data.lastBlastoUrl || p.core || ''
+}
+function initials(account) {
+  const source = (account?.displayName || account?.email || '?').trim()
+  const parts = source.split(/[\s@._-]+/).filter(Boolean)
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?'
+}
+function closeAccountMenu() {
+  accountMenuOpen = false
+  $('accountMenu').hidden = true
+  $('accountButton').setAttribute('aria-expanded','false')
+}
+function renderAccounts() {
+  const signedIn = !!data.signedIn
+  const showLogin = !!data.login
+  document.body.classList.toggle('signed-out', showLogin)
+  $('login').hidden = !showLogin
+  $('accountSwitcher').hidden = !signedIn
+  $('retryLogin').hidden = !data.loginError
+  $('cancelAddAccount').hidden = !data.addingAccount
+  if (showLogin && !$('blastoUrl').value) $('blastoUrl').value = data.lastBlastoUrl || data.profile.core || ''
+  if (!signedIn) { closeAccountMenu(); return }
+  const active = data.activeAccount || {}
+  $('accountAvatar').textContent = initials(active)
+  $('accountButton').setAttribute('aria-label', t.accountMenu)
+  $('accountName').textContent = active.displayName || active.email || t.accounts
+  $('accountEmail').textContent = active.email || ''
+  $('accountHost').textContent = active.host || ''
+  const others = (data.accounts || []).filter(account => !account.active)
+  $('accountList').replaceChildren(...others.map(account => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'account-choice'
+    button.setAttribute('role','menuitem')
+    button.append(element('strong', account.displayName || account.email), element('small', (account.email || '') + (account.host ? ' · ' + account.host : '')))
+    button.onclick = handle(() => call('switchAccount', account.id).then(closeAccountMenu))
+    return button
+  }))
+  $('signOutAll').hidden = (data.accounts || []).length < 2
 }
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
@@ -71,10 +111,10 @@ function layout() {
   const files = data.profile.role === 'file_server'
   const sections = {
     steps:wizard,checklist:wizard,config:settings || wizard && step===1,ai,compute:data.profile.role==='worker',storage:files,
-    address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered,
+    address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered && !data.signedIn,
     hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
     now:wizard,uninstall:data.installed,install:!data.installed,
-    appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered),
+    appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered || data.signedIn),
     save:settings,remove:settings && data.registered,metrics:dash,statusLine:dash || wizard && step===3,
     license:dash || settings,detectedRole:wizard && step===1 && !!data.detectedRole,
     reader:view==='docs',chat:view==='help',warning:!data.secure
@@ -173,7 +213,22 @@ function update({data:next,view:page,notice:key}) {
   }
   live()
   if (key) notice(t[key], key==='failed' || key==='stackFailed' ? 'error' : 'success')
-  document.querySelector('main').hidden = false
+  renderAccounts()
+  document.querySelector('main').hidden = !!data.login
+}
+function loginUrl() {
+  return $('blastoUrl').value.trim()
+}
+async function startLogin() {
+  feedback('loginStatus', t.waiting, 'queued')
+  try {
+    await call('signInCore', loginUrl())
+    feedback('loginStatus', t.waiting, 'queued')
+  } catch (err) {
+    feedback('loginStatus', err.message || t.loginFailed, 'error')
+    $('retryLogin').hidden = false
+    throw err
+  }
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{fill();navigate(b.dataset.view)})
 document.querySelectorAll('[data-theme-pref]').forEach(button=>{
@@ -214,6 +269,7 @@ click('next',async()=>{
   if (step===3) return navigate('dashboard')
   const next = step+1
   if (step===1 && data.registered) await call('save',profile())
+  if (step===2 && data.signedIn && !data.registered) await call('registerSession',profile())
   navigate('setup',next)
 })
 click('back',()=>navigate('setup',step-1))
@@ -230,6 +286,37 @@ click('test',async()=>{
   }
 })
 click('browser',()=>call('browser',profile()))
+click('signInCore', startLogin)
+click('retryLogin', startLogin)
+click('loginTest', async()=>{
+  feedback('loginStatus', t.waiting, 'queued')
+  try {
+    await call('test', loginUrl())
+    feedback('loginStatus', t.connected, 'success')
+  } catch (err) {
+    feedback('loginStatus', err.message || t.loginFailed, 'error')
+    $('retryLogin').hidden = false
+    throw err
+  }
+})
+click('cancelAddAccount', ()=>call('cancelAddAccount'))
+$('accountButton').onclick = event => {
+  event.stopPropagation()
+  accountMenuOpen = !accountMenuOpen
+  $('accountMenu').hidden = !accountMenuOpen
+  $('accountButton').setAttribute('aria-expanded', accountMenuOpen ? 'true' : 'false')
+}
+click('addAccount', ()=>{ closeAccountMenu(); return call('addAccount') })
+click('signOut', ()=>{ closeAccountMenu(); return call('signOutAccount') })
+click('signOutAll', ()=>{ closeAccountMenu(); return call('signOutAll') })
+document.addEventListener('pointerdown', event => {
+  if (!accountMenuOpen || $('accountSwitcher').contains(event.target)) return
+  closeAccountMenu()
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeAccountMenu()
+})
+$('blastoUrl').oninput = () => { $('retryLogin').hidden = !data?.loginError }
 click('save',()=>call('save',profile()))
 for (const id of ['start','stop','restart']) click(id,async()=>{
   notice(t.waiting,'info')
@@ -303,7 +390,7 @@ api.subscribe(update)
 call('state').then(data=>update({data}))
 click('renew',()=>call('admin'))
 click('openAdmin',()=>call('admin'))
-click('setupChecklist',()=>call('setupChecklist',$('core').value.trim() || data.profile.core))
+click('setupChecklist',()=>call('setupChecklist',$('core').value.trim() || data.profile.core || data.lastBlastoUrl))
 click('recheck',()=>call('recheck'))
 click('freeSignIn',()=>call('signIn',profile()))
 click('seePlans',()=>call('seePlans'))

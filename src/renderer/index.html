@@ -11,7 +11,34 @@
 </head>
 <body>
 <header><img src="../../assets/icon-256.png" width="33" alt=""><strong>Blasto Node</strong><small id="version"></small>
-<div class="grow"></div><select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
+<div class="grow"></div>
+<div id="accountSwitcher" class="account-switcher" hidden>
+<button type="button" id="accountButton" class="account-button" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span></button>
+<div id="accountMenu" class="account-menu" role="menu" hidden>
+<div class="account-active"><strong id="accountName"></strong><small id="accountEmail"></small><small id="accountHost"></small></div>
+<div id="accountList"></div>
+<button type="button" id="addAccount" data-t="addAccount" role="menuitem"></button>
+<button type="button" id="signOut" data-t="signOut" role="menuitem"></button>
+<button type="button" id="signOutAll" data-t="signOutAll" role="menuitem" hidden></button>
+</div>
+</div>
+<select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
+<section id="login" class="login-screen" hidden>
+<div class="login-card">
+<img src="../../assets/icon-256.png" width="72" height="72" alt="">
+<h1 data-t="loginTitle"></h1>
+<p data-t="loginHint"></p>
+<label><span data-t="blastoUrl"></span><input id="blastoUrl" type="text" autocomplete="url" spellcheck="false"></label>
+<button type="button" id="signInCore" class="primary" data-t="signInCore"></button>
+<button type="button" id="retryLogin" data-t="retry" hidden></button>
+<p id="loginStatus" class="feedback" hidden></p>
+<details id="moreOptions"><summary data-t="moreOptions"></summary>
+<button type="button" id="loginTest" data-t="test"></button>
+<p data-t="browserHint"></p>
+</details>
+<button type="button" id="cancelAddAccount" data-t="cancelAddAccount" hidden></button>
+</div>
+</section>
 <aside><nav><button data-view="dashboard" data-t="dashboard"></button><button data-view="setup" data-t="setup"></button><button data-view="settings" data-t="settings"></button><button data-view="docs" data-t="docs"></button><button data-view="help" data-t="help"></button></nav></aside>
 <main hidden>
 <div class="brand-bar" aria-hidden="true"></div>

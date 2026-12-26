@@ -35,9 +35,10 @@
     "hash":"SHA-256(\"blasto-machine-v1:\" + os + \":\" + uuid.trim().toLowerCase())",
     "missing":null
   },
-  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash"],
+  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash","sharedAccounts","accountSwitcher"],
   "setupDefaults":{
     "signIn":"browser",
+    "core":"",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional.",
     "hidden":["labels","max_concurrency","workerMode","accountToken","nodeJoinToken"],
     "labels":[],
@@ -54,7 +55,7 @@
     "cache":["settings.json","localStorage blasto.theme_preference"],
     "dom":"html[data-theme]"
   },
-  "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory","signIn":"browser"},
+  "auth":{"callbacks":["blasto-node://auth/callback"],"state":"single-use","storage":"safeStorage or session memory","signIn":"browser","login":"One signed-out card asks for the self-hosted Blasto URL, remembers the last URL, normalizes a bare hostname to HTTPS, and allows explicit http://localhost or http://127.0.0.1. Sign in with Blasto Core is the primary action. More options stays collapsed. Retry appears only after a connection or sign-in error. Do not default or fall back to a hosted blasto.dev URL.","sharedAccounts":{"schemaVersion":1,"file":"shared-accounts.json","directory":{"macOS":"~/Library/Application Support/Blasto","Windows":"%APPDATA%\\\\Blasto","Linux":"${XDG_CONFIG_HOME:-~/.config}/Blasto"},"override":"BLASTO_SHARED_ACCOUNTS_PATH","modes":{"directory":"0700","file":"0600"},"write":"atomic temp file and rename","encryption":"AES-256-GCM enc:v1:<iv_b64>:<tag_b64>:<ciphertext_b64>","key":"shared-accounts.key","tokens":["accessToken","refreshToken","idToken","sessionCookie"],"restore":"On launch, window focus and file change, restore activeAccountId or the most recently used account.","switcher":"Top-right avatar menu switches accounts, adds another account, signs out, and signs out of all accounts when two or more are saved."}},
   "deepLinks":{"protocol":"blasto-node://","routes":["auth/callback"]},
   "i18n":"spec/i18n.blastospec",
   "signing":{

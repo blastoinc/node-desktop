@@ -5,7 +5,7 @@ const {normalizePreference} = require('./theme')
 
 const ROLES = ['worker','model_server','file_server']
 function profile(role) {
-  return {role,node_id:'node-'+randomUUID(),core:'https://core.blasto.dev',
+  return {role,node_id:'node-'+randomUUID(),core:'',
     backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',labels:[],providers:[],max_concurrency:1}
 }
 class Store {
@@ -15,7 +15,7 @@ class Store {
     this.crypto = crypto
     this.memory = {}
     this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
-      language,theme_preference:'system',role:'model_server',installed:false,auto:false,
+      language,theme_preference:'system',role:'model_server',installed:false,auto:false,lastBlastoUrl:'',
       profiles:Object.fromEntries(ROLES.map(role=>[role,profile(role)])),sealed:{}
     }
     this.data.theme_preference = normalizePreference(this.data.theme_preference, this.data.theme)
@@ -27,6 +27,15 @@ class Store {
       if (this.data.temporary?.[role]) this.data.profiles[role].node_id = 'node-'+randomUUID()
     }
     if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
+    if (typeof this.data.lastBlastoUrl !== 'string') this.data.lastBlastoUrl = ''
+    for (const role of ROLES) {
+      if (this.data.profiles[role].core === 'https://core.blasto.dev') {
+        const previous = this.data.role
+        this.data.role = role
+        if (!this.token()) this.data.profiles[role].core = this.data.lastBlastoUrl || ''
+        this.data.role = previous
+      }
+    }
   }
 
   get current() { return this.data.profiles[this.data.role] }
