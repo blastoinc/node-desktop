@@ -109,6 +109,7 @@ async function connect(app,place,extra={}) {
   assert.equal(profile.workspace,'')
   await app.call('registerSession',{core:place.url,workspace:folder,providers:['claude','codex'],runJobs:true,...extra})
   await app.call('start')
+  await until(async()=>(await app.state()).status === 'connected','the node connects')
   return folder
 }
 
