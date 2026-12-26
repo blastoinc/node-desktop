@@ -167,10 +167,12 @@
   }
 
   // Reads a code block whose fence is indented by up to `indent` spaces, which are not part of the code.
-  function readFence(lines, start, indent, info) {
+  // It closes only at a fence at least as long as the opening one, so it can hold shorter fences.
+  function readFence(lines, start, indent, ticks, info) {
+    const closing = new RegExp('^\\s{0,' + (indent + 3) + '}`{' + ticks.length + ',}\\s*$')
     const body = []
     let index = start + 1
-    while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+    while (index < lines.length && !closing.test(lines[index])) {
       const line = lines[index++]
       body.push(line.slice(Math.min(indent, line.match(/^\s*/)[0].length)))
     }
@@ -213,10 +215,10 @@
         // A blank line stays inside the item only when an indented block follows it.
         let next = index
         while (next < lines.length && !lines[next].trim()) next++
-        const fence = (lines[next] || '').match(/^(\s+)```(.*)$/)
+        const fence = (lines[next] || '').match(/^(\s+)(`{3,})(.*)$/)
         if (fence && leadingIndent(lines[next]) > indent) {
           flush()
-          const code = readFence(lines, next, fence[1].length, fence[2])
+          const code = readFence(lines, next, fence[1].length, fence[2], fence[3])
           chunks.push(code.html)
           index = code.next
           continue
@@ -256,18 +258,11 @@
         index++
         continue
       }
-      const fence = line.match(/^```(.*)$/)
+      const fence = line.match(/^(`{3,})(.*)$/)
       if (fence) {
-        const body = []
-        index++
-        while (index < lines.length && !/^```\s*$/.test(lines[index])) {
-          body.push(lines[index])
-          index++
-        }
-        if (index < lines.length) index++
-        const language = fenceLanguage(fence[1])
-        const className = language ? ' class="language-' + language + '"' : ''
-        html.push('<pre><code' + className + '>' + body.join('\n') + '</code></pre>')
+        const code = readFence(lines, index, 0, fence[1], fence[2])
+        html.push(code.html)
+        index = code.next
         continue
       }
       const heading = line.match(/^(#{1,6})\s+(.+)$/)

@@ -182,3 +182,10 @@ test('Every list-like line is consumed, so a long number cannot hang the app',()
   assert.equal(renderMarkdown('- a\u2028b'),'<ul><li>a\u2028b</li></ul>')
   assert.equal(renderMarkdown('See this\n1234567890. Still text'),'<p>See this 1234567890. Still text</p>')
 })
+
+test('A code block closes only at a fence at least as long as its opening one',()=>{
+  assert.equal(renderMarkdown('````text\nexample\n````\n\nNext'),'<pre><code class="language-text">example</code></pre><p>Next</p>')
+  assert.equal(renderMarkdown('````md\n```sh\nls\n```\n````\n\nNext'),'<pre><code class="language-md">```sh\nls\n```</code></pre><p>Next</p>')
+  assert.equal(renderMarkdown('- A\n  ````md\n  ```\n  x\n  ```\n  ````\n\nNext'),'<ul><li>A<pre><code class="language-md">```\nx\n```</code></pre></li></ul><p>Next</p>')
+  assert.equal(renderMarkdown('```\na\n````\nNext'),'<pre><code>a</code></pre><p>Next</p>')
+})
