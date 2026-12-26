@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const {
-  Turns,linkSource,signedInProfile,nodeCredential,personKey,accountForNode,ownsNode
+  Turns,linkSource,signedInProfile,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode
 } = require('../src/main/account-flow')
 
 test('an approved sign-in waits for a sign-out, and a second action is refused',async()=>{
@@ -64,4 +64,17 @@ test('an account from another Blasto app needs one sign-in before it can registe
   assert.equal(ownsNode(core + '|Ada@example.org',node),true)
   assert.equal(ownsNode(personKey(node),grace),false)
   assert.equal(ownsNode(personKey(node),null),false)
+  // Signing out ends every saved account of the person, whichever one is active.
+  assert.deepEqual(accountsOfPerson([pulse,grace,node],node),[pulse,node])
+  assert.deepEqual(accountsOfPerson([pulse,grace,node],pulse),[pulse,node])
+  assert.deepEqual(accountsOfPerson([pulse,grace,node],null),[])
+})
+test('two Cores that differ only in the case of their path are separate',()=>{
+  const account = core=>({id:core + '|Ada@example.org',coreUrl:core,email:'Ada@example.org',tokens:{sessionCookie:'a'}})
+  const upper = account('https://example.org/Core')
+  const lower = account('https://example.org/core')
+  assert.equal(ownsNode(personKey(upper),lower),false)
+  assert.equal(ownsNode(upper.id,lower),false)
+  assert.equal(ownsNode(personKey(upper),account('https://EXAMPLE.org/Core/')),true)
+  assert.deepEqual(accountsOfPerson([upper,lower],upper),[upper])
 })

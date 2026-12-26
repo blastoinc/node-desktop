@@ -29,10 +29,19 @@ function nodeCredential(account) {
   return account.tokens?.sessionCookie ? 'cookie:' + account.tokens.sessionCookie : null
 }
 // Names a person on one Core. Other apps save their workspace in the account ID, so the ID differs between apps.
+// Host names and emails ignore case, but two Cores can differ only in the case of their path.
+function keyFor(core,email) {
+  let address = String(core || '')
+  try { address = new URL(address).href } catch {}
+  return address.replace(/\/+$/,'') + '|' + email.toLowerCase()
+}
 function personKey(account) {
   if (!account) return ''
-  const core = String(account.coreUrl || account.baseUrl || '').replace(/\/+$/,'')
-  return account.email ? core + '|' + account.email.toLowerCase() : account.id
+  return account.email ? keyFor(account.coreUrl || account.baseUrl,account.email) : account.id
+}
+// Every saved account of the active person, whichever Blasto app saved it.
+function accountsOfPerson(accounts,active) {
+  return active ? accounts.filter(account=>account.id === active.id || personKey(account) === personKey(active)) : []
 }
 // The active account, or the same person's account that Node saved itself.
 function accountForNode(accounts,active) {
@@ -40,7 +49,10 @@ function accountForNode(accounts,active) {
   return accounts.find(account=>personKey(account) === personKey(active) && nodeCredential(account)) || active
 }
 function ownsNode(owner,account) {
-  return !!account && (owner === account.id || owner.toLowerCase() === personKey(account).toLowerCase())
+  if (!account) return false
+  if (owner === account.id) return true
+  const split = owner.indexOf('|')
+  return !!account.email && split > 0 && keyFor(owner.slice(0,split),owner.slice(split + 1)) === personKey(account)
 }
 // A credential goes only to the Core that issued it, whichever role is selected.
 function linkSource(account,profile,token) {
@@ -52,4 +64,4 @@ function linkSource(account,profile,token) {
 function signedInProfile(pending,current) {
   return {...pending,node_id:current.node_id,localMode:current.localMode,localPort:current.localPort}
 }
-module.exports = {Turns,accountCredential,nodeCredential,personKey,accountForNode,ownsNode,linkSource,signedInProfile}
+module.exports = {Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,linkSource,signedInProfile}

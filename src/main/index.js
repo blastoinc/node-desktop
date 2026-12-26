@@ -7,7 +7,7 @@ const {SharedAccounts,accountId} = require('./shared-accounts')
 const {svg,approvePayload,linkPayload} = require('./qr')
 const {Auth,mint} = require('./auth')
 const {
-  Turns,accountCredential,nodeCredential,personKey,accountForNode,ownsNode,linkSource,signedInProfile
+  Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,linkSource,signedInProfile
 } = require('./account-flow')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
@@ -544,9 +544,8 @@ async function execute(action,value) {
     }
     case 'signOutAccount': {
       stopQr()
-      // One person can have an account from another app and one from Node. Signing out ends both.
-      const active = accounts.active()
-      const leaving = [...new Set([active,accountForNode(accounts.data.accounts,active)])].filter(Boolean)
+      // One person can have accounts from other apps and one from Node. Signing out ends all of them.
+      const leaving = accountsOfPerson(accounts.data.accounts,accounts.active())
       for (const account of leaving) accounts.signOut(account.id)
       const next = currentAccount()
       sessionToken = null
