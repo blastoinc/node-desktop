@@ -4,7 +4,8 @@
   // Deeper quotes stay plain text, so a hostile reply cannot exhaust the stack.
   const MAX_QUOTES = 12
   // A link address with up to two levels of balanced parentheses, then an optional title.
-  const LINK = /\[([^\]]+)\]\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)(?:\s+[^)]*)?\)/g
+  const LINK = /\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)(?:\s+[^)]*)?\)/y
+  const IMAGE = /\(([^)]+)\)/y
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ENTITIES[ch])
@@ -86,6 +87,40 @@
     return html + text.slice(from)
   }
 
+  // Pairs each [ with its own ], so a label can hold brackets. A link inside a label wins over the outer one.
+  function bracketEnds(text) {
+    const ends = new Map()
+    let open = []
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '[') open.push(i)
+      else if (text[i] === ']' && open.length) {
+        const start = open.pop()
+        ends.set(start, i)
+        if (text[i + 1] === '(' && text[start - 1] !== '!') open = []
+      }
+    }
+    return ends
+  }
+
+  // Replaces each [label](address) that starts with `mark`. `make` returns null to leave it as written.
+  function replaceLabels(text, mark, address, make) {
+    const ends = bracketEnds(text)
+    let html = '', from = 0
+    for (const start of [...ends.keys()].sort((a, b) => a - b)) {
+      const at = start + 1 - mark.length
+      if (at < from || !text.startsWith(mark, at)) continue
+      address.lastIndex = ends.get(start) + 1
+      const found = address.exec(text)
+      // Rendering a label uses the same pattern, so its end is read first.
+      const end = address.lastIndex
+      const made = found && make(text.slice(start + 1, ends.get(start)), found[1])
+      if (made == null) continue
+      html += text.slice(from, at) + made
+      from = end
+    }
+    return html + text.slice(from)
+  }
+
   function renderInline(escaped, slots) {
     slots = slots || []
     const hold = html => {
@@ -95,10 +130,10 @@
     }
     let text = escaped
     text = holdCode(text, hold)
-    text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt) => hold(alt))
-    text = text.replace(LINK, (all, label, dest) => {
-      const href = safeHref(dest)
-      if (!href) return all
+    text = replaceLabels(text, '![', IMAGE, alt => hold(alt))
+    text = replaceLabels(text, '[', LINK, (label, dest) => {
+      const href = label && safeHref(dest)
+      if (!href) return null
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots) + '</a>')
     })
     text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
@@ -277,7 +312,7 @@
         const divider = lines[index + 1]
         const rows = []
         index += 2
-        while (index < lines.length && lines[index].includes('|') && lines[index].trim()) {
+        while (index < lines.length && lines[index].includes('|') && !isBlockStart(lines[index])) {
           rows.push(lines[index])
           index++
         }

@@ -189,3 +189,16 @@ test('A code block closes only at a fence at least as long as its opening one',(
   assert.equal(renderMarkdown('- A\n  ````md\n  ```\n  x\n  ```\n  ````\n\nNext'),'<ul><li>A<pre><code class="language-md">```\nx\n```</code></pre></li></ul><p>Next</p>')
   assert.equal(renderMarkdown('```\na\n````\nNext'),'<pre><code>a</code></pre><p>Next</p>')
 })
+
+test('Link labels can hold brackets',()=>{
+  assert.equal(renderMarkdown('[Read [v2] docs](https://e.test/)'),'<p>'+'<a href="https://e.test/" rel="noopener noreferrer">Read [v2] docs</a></p>');
+  assert.equal(renderMarkdown('[a [b](https://e.test/)'),'<p>[a '+'<a href="https://e.test/" rel="noopener noreferrer">b</a></p>');
+})
+
+test('A new block ends a table',()=>{
+  const table='Name | Value\n--- | ---\na | b\n'
+  const html='<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>'
+  assert.equal(renderMarkdown(table+'## Yes | No'),html+'<h2>Yes | No</h2>');
+  assert.equal(renderMarkdown(table+'> q | r'),html+'<blockquote><p>q | r</p></blockquote>');
+  assert.equal(renderMarkdown(table+'- x | y'),html+'<ul><li>x | y</li></ul>');
+})
