@@ -280,3 +280,22 @@ test('Code left open in a list item ends with the item',()=>{
 test('Marks inside a link do not close emphasis around it',()=>{
   assert.match(renderMarkdown('_Get [build](https://e.test/release_) here_'),/^<p><em>Get <a href="https:\/\/e\.test\/release_"[^>]*>build<\/a> here<\/em><\/p>$/)
 })
+
+test('Indented code keeps its lines',()=>{
+  assert.equal(renderMarkdown('Run:\n\n    npm ci\n      npm test\n\n    x\n\nThen'),'<p>Run:</p><pre><code>npm ci\n  npm test\n\nx</code></pre><p>Then</p>')
+  assert.equal(renderMarkdown('# H\n\ta <b>\n\tc'),'<h1>H</h1><pre><code>a &lt;b&gt;\nc</code></pre>')
+  assert.equal(renderMarkdown('- a\n\n      npm ci\n      npm test\n- b'),'<ul><li>a<pre><code>npm ci\nnpm test</code></pre></li><li>b</li></ul>')
+  assert.equal(renderMarkdown('text\n    more'),'<p>text more</p>')
+})
+
+test('A list item can hold paragraphs, headings, quotes and tables',()=>{
+  assert.equal(renderMarkdown('1. a\n\n   more\n\n   again\n2. b'),'<ol><li>a<p>more</p><p>again</p></li><li>b</li></ol>')
+  assert.equal(renderMarkdown('- a\n  ## H\n- b\n\n  > q\n- c'),'<ul><li>a<h2>H</h2></li><li>b<blockquote><p>q</p></blockquote></li><li>c</li></ul>')
+  assert.match(renderMarkdown('- x\n\n  | a |\n  |---|\n  | 1 |\n- y'),/^<ul><li>x.*<th>a<\/th>.*<td>1<\/td>.*<\/li><li>y<\/li><\/ul>$/)
+})
+
+test('Text on the line after a list item belongs to it',()=>{
+  assert.equal(renderMarkdown('- a\nb\n- c\n\nd'),'<ul><li>a b</li><li>c</li></ul><p>d</p>')
+  assert.equal(renderMarkdown('    1. a\n    b'),'<ol><li>a b</li></ol>')
+  assert.equal(renderMarkdown('- a\n# H'),'<ul><li>a</li></ul><h1>H</h1>')
+})

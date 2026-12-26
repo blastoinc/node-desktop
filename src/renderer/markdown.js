@@ -277,6 +277,29 @@
     }
   }
 
+  function dropIndent(line, size) {
+    const lead = line.match(/^\s*/)[0]
+    return lead.replace(/\t/g, '    ').slice(size) + line.slice(lead.length)
+  }
+
+  // Reads the rest of a list item as blocks: paragraphs, headings, quotes, tables and code.
+  // After a blank line, four more spaces than the item's text needs make code.
+  function readItemBlocks(lines, start, indent, width, depth) {
+    const first = leadingIndent(lines[start])
+    const size = first >= width + 4 ? width : first
+    const body = []
+    let index = start
+    while (index < lines.length && (!lines[index].trim() || leadingIndent(lines[index]) > indent)) {
+      body.push(dropIndent(lines[index], size))
+      index++
+    }
+    while (!body[body.length - 1].trim()) {
+      body.pop()
+      index--
+    }
+    return {html: renderBlocks(body.join('\n'), depth + 1), next: index}
+  }
+
   function renderList(lines, start, ordered, depth = 0) {
     const items = []
     const first = listMarker(lines[start])
@@ -291,10 +314,11 @@
         if (parts.length) chunks.push(renderInline(joinLines(parts)))
         parts = []
       }
+      const width = lines[index].length - match.text.length
       // Code can open right after the marker.
       const opened = fenceOf(match.text)
       if (opened) {
-        const code = readFence(lines, index, lines[index].length - match.text.length, opened[2], opened[3], indent)
+        const code = readFence(lines, index, width, opened[2], opened[3], indent)
         parts = []
         chunks.push(code.html)
         index = code.next
@@ -319,8 +343,23 @@
           index = child.next
           continue
         }
-        if (!lines[index].trim() || listMarker(lines[index]) ||
-          (lines[index].includes('|') && isTableDivider(lines[index + 1] || '')) || leadingIndent(lines[index]) <= indent) break
+        if (next >= lines.length || nested) break
+        if (leadingIndent(lines[next]) <= indent) {
+          // Text on the very next line still belongs to the item.
+          if (next > index || !parts.length || isBlockStart(lines[index], lines[index + 1])) break
+          parts.push(lines[index])
+          index++
+          continue
+        }
+        const inner = lines.slice(next, next + 2).map(line => dropIndent(line, leadingIndent(lines[next])))
+        if (next > index || isBlockStart(inner[0], inner[1])) {
+          if (depth >= MAX_QUOTES) break
+          flush()
+          const rest = readItemBlocks(lines, next, indent, next > index ? width : leadingIndent(lines[next]), depth)
+          chunks.push(rest.html)
+          index = rest.next
+          continue
+        }
         parts.push(lines[index])
         index++
       }
@@ -385,12 +424,26 @@
       // The list reader uses the same test, so a list always takes at least one line.
       const marker = listMarker(line)
       if (marker) {
-        const list = renderList(lines, index, marker.ordered)
+        const list = renderList(lines, index, marker.ordered, depth)
         if (list.next > index) {
           html.push(list.html)
           index = list.next
           continue
         }
+      }
+      // Four spaces or a tab before text make it code, unless it continues a paragraph.
+      if (leadingIndent(line) >= 4) {
+        const body = []
+        while (index < lines.length && (!lines[index].trim() || leadingIndent(lines[index]) >= 4)) {
+          body.push(dropIndent(lines[index], 4))
+          index++
+        }
+        while (!body[body.length - 1].trim()) {
+          body.pop()
+          index--
+        }
+        html.push('<pre><code>' + body.join('\n') + '</code></pre>')
+        continue
       }
       const paragraph = [line]
       index++
