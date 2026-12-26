@@ -37,13 +37,13 @@
     return /^[a-z0-9_+-]+$/.test(language) ? language : ''
   }
 
-  // Punctuation after a bare address belongs to the sentence. A closing parenthesis stays when the address opened it.
+  // Punctuation and closing emphasis after a bare address belong to the sentence. A closing parenthesis stays when the address opened it.
   function trimAddress(value) {
     let end = value.length
     let extra = value.split(')').length - value.split('(').length
     while (end > 0) {
       if (value[end - 1] === ')' && extra > 0) extra--
-      else if (!',.;:'.includes(value[end - 1])) break
+      else if (!',.;:*_~'.includes(value[end - 1])) break
       end--
     }
     return value.slice(0, end)
@@ -230,6 +230,7 @@
   }
 
   const api = {escapeHtml, safeHref, renderMarkdown}
+  // The packaged build bundles this file as a module, so app.js always needs the global.
+  root.BlastoMarkdown = api
   if (typeof module === 'object' && module.exports) module.exports = api
-  else root.BlastoMarkdown = api
 })(typeof globalThis !== 'undefined' ? globalThis : this)

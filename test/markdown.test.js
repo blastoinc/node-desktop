@@ -113,3 +113,17 @@ test('Link parentheses, escaped table pipes and very deep quotes render whole',(
   assert.equal(deep.match(/<blockquote>/g).length,12)
   assert.match(deep,/end<\/p>/)
 })
+
+test('Emphasis around a bare address stays out of the link',()=>{
+  const {renderMarkdown} = require('../src/renderer/markdown.js')
+  const link = '<a href="https://example.org/a" rel="noopener noreferrer">https://example.org/a</a>'
+  for (const [mark,tag] of [['**','strong'],['__','strong'],['*','em'],['_','em'],['~~','del']])
+    assert.equal(renderMarkdown(mark + 'Visit https://example.org/a' + mark + ', then'),'<p><' + tag + '>Visit ' + link + '</' + tag + '>, then</p>')
+})
+
+test('The page can reach the renderer when a bundler loads it as a module',()=>{
+  const page = {URL,module:{exports:{}}}
+  require('node:vm').runInNewContext(fs.readFileSync('src/renderer/markdown.js','utf8'),page)
+  assert.equal(page.BlastoMarkdown.renderMarkdown('**Ready**'),'<p><strong>Ready</strong></p>')
+  assert.equal(page.module.exports,page.BlastoMarkdown)
+})
