@@ -88,6 +88,7 @@ function layout() {
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
   Array.from($('steps').children).forEach((el,i)=>el.classList.toggle('active',step===i+1))
   for (const role of ['worker','model_server','file_server']) $(role).classList.toggle('active',role===data.profile.role)
+  $('selectedMode').textContent = t[data.profile.role]
   $('heading').textContent = t[view]
   $('next').textContent = step===3 ? t.dashboard : t.next
   $('installed').textContent = t[data.installed?'installed':'absent']
