@@ -88,7 +88,13 @@ async function refreshLicense() {
   try {
     const result = await coreFor(store.current.core).licenseStatus(token)
     if (!result) licenseKey = 'licenseUnknown'
-    else if (result.valid === false || result.status === 'suspended_unpaid') licenseKey = 'licensePaused'
+    else if (result.code === 'LICENSE_SUSPENDED' || result.status === 'suspended_unpaid') {
+      licenseKey = 'licensePaused'
+      runtime.lock(Object.assign(Error('billingLocked'),{
+        code:'LICENSE_SUSPENDED',base:store.current.core,renewUrl:result.renewUrl
+      }))
+    }
+    else if (result.valid === false) licenseKey = 'licensePaused'
     else if (result.valid === true || result.status === 'active' || result.status === 'grace') licenseKey = 'licenseActive'
     else licenseKey = 'licenseUnknown'
   } catch (err) {

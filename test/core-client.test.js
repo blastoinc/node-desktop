@@ -77,6 +77,9 @@ test('license status is optional and keeps a paused license', async () => {
   const paused = new CoreClient('https://example.org', async () =>
     Response.json({error:{code:'LICENSE_SUSPENDED',renewUrl:'https://billing.example/pay'}}, {status:402}))
   await assert.rejects(paused.licenseStatus('node'), err => err.code === 'LICENSE_SUSPENDED')
+  const unpaid = new CoreClient('https://example.org', async () =>
+    Response.json({valid:false,status:'suspended_unpaid',mode:'online'}))
+  assert.deepEqual(await unpaid.licenseStatus('node'), {valid:false,status:'suspended_unpaid',mode:'online'})
 })
 test('maps claimed machine and daily free limit errors', async () => {
   const claimed = new CoreClient('https://example.org', async () =>

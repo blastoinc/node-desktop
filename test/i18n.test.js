@@ -24,6 +24,8 @@ test('catalogs match, including repeated substitutions',()=>{
   assert.match(html,/id="setupChecklist"/)
   assert.match(html,/id="license"/)
   assert.doesNotMatch(html,/id="kind"|id="token"|id="register"|id="workerMode"|id="labels"|id="concurrency"|id="filter"|id="viewer"|id="log"/)
+  assert.match(fs.readFileSync('src/renderer/app.js','utf8'),/roleGen !== gen/)
+  assert.match(fs.readFileSync('src/main/index.js','utf8'),/suspended_unpaid/)
   assert.equal(en.manageLicense,'Open Blasto Admin')
   assert.equal(en.setupChecklist,'Open the setup checklist')
   assert.doesNotMatch(en.machineClaimed + en.freeLimit,/—/)

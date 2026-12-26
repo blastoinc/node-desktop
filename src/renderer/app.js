@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
-let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false
+let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0
 const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
 function element(tag,text) {
   const el = document.createElement(tag)
@@ -129,8 +129,13 @@ function navigate(page,number=1) {
 async function detectRole() {
   if (roleReady || data.registered || data.profile.role === 'file_server') return
   roleReady = true
+  const role = data.profile.role
+  const node = data.profile.node_id
+  const gen = roleGen
   const result = await call('detectRole')
+  if (roleGen !== gen || data.registered || data.profile.role !== role || data.profile.node_id !== node) return
   if (result.role !== data.profile.role) await call('select',result.role)
+  if (roleGen !== gen || data.registered || data.profile.role !== result.role) return
   if (result.role === 'model_server' && result.backend) {
     $('backend').value = result.backend
     $('endpoint').value = result.endpoint
@@ -176,6 +181,8 @@ document.querySelectorAll('[data-theme-pref]').forEach(button=>{
 })
 $('language').onchange = handle(e=>call('language',e.target.value))
 for (const id of ['worker','model_server','file_server']) click(id,()=>{
+  roleReady = true
+  roleGen++
   if (data.profile.role!==id) return call('select',id)
 })
 click('folder',async()=>{ $('workspace').value = await call('folder') || $('workspace').value })

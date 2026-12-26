@@ -16,8 +16,8 @@
     "compatibility":"Accept additive responses and tolerate missing optional routes.",
     "register":{"optionalFields":["machine_hash"],"machineHash":"SHA-256 of blasto-machine-v1 plus OS name and lowercase hardware UUID. The raw UUID never leaves the computer. Omit the field when the UUID is unavailable."},
     "free":{"machine_already_claimed":"Show Sign in and See plans. Sign in uses the attempted profile and Core URL. See plans opens a validated HTTPS upgrade URL, including query strings.","FREE_PREMIUM_LIMIT":"Show the daily limit message and See plans. Reset is midnight UTC."},
-    "license":{"status":"Show license status only. Open Blasto Admin to manage the license. Tolerate a missing or owner-only status route.","admin":"https://admin.blasto.dev"},
-    "setup":{"checklist":"Open the Core setup checklist at the Core URL with #settings. This app only connects this computer."}
+    "license":{"status":"Show license status only. Open Blasto Admin to manage the license. Stop work when the license is paused. Tolerate a missing or owner-only status route.","admin":"https://admin.blasto.dev"},
+    "setup":{"checklist":"Open the Core setup checklist at the Core URL with #settings. Local HTTPS uses the Core page on the loopback Core port. This app only connects this computer."}
   },
   "localStack":{
     "entryPoints":["stack","--local-stack"],

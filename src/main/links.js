@@ -15,8 +15,13 @@ function adminUrl(core, env = process.env) {
   return 'https://admin.blasto.dev'
 }
 
-function setupChecklistUrl(core) {
-  return normalizeUrl(core) + '/#settings'
+function setupChecklistUrl(core, env = process.env) {
+  const url = new URL(normalizeUrl(core))
+  if (url.hostname === 'core.localhost') {
+    const port = Number(env.BLASTO_PORT || 8765)
+    return 'http://localhost:' + (Number.isInteger(port) && port > 0 ? port : 8765) + '/#settings'
+  }
+  return url.href.replace(/\/+$/, '') + '/#settings'
 }
 
 module.exports = {adminUrl,setupChecklistUrl}
