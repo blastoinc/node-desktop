@@ -39,8 +39,11 @@
 <button id="launchStack" data-t="launchStack"></button>
 <p id="stackStatus" class="feedback" hidden></p></details>
 <p id="detectedRole" class="feedback" hidden></p>
+<p><strong data-t="mode"></strong>: <output id="selectedMode"></output></p>
+<details id="modeOptions"><summary data-t="changeMode"></summary>
 <div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button><button id="file_server"><strong data-t="file_server"></strong><small data-t="storageHint"></small></button></div>
 <p data-t="switchHint"></p>
+</details>
 <div id="ai">
 <div class="grid"><label><span data-t="backend"></span><select id="backend"><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="llamacpp">llama.cpp</option><option value="openai_compatible">OpenAI Compatible</option></select></label><label><span data-t="endpoint"></span><input id="endpoint" type="url" autocomplete="off"></label></div>
 <div class="row"><button id="detect" data-t="detect" class=""></button><button id="probe" data-t="probe" class=""></button></div>

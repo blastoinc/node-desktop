@@ -40,7 +40,8 @@
   "setupDefaults":{
     "signIn":"browser",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional.",
-    "hidden":["workerMode","accountToken","nodeJoinToken"]
+    "hidden":["workerMode","accountToken","nodeJoinToken"],
+    "disclosure":"Show the selected role and collapse role choices. Required workspace, providers, model endpoint and storage fields remain visible."
   },
   "dashboard":{"status":"one plain status line"},
   "theme":{
