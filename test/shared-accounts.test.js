@@ -133,6 +133,16 @@ test('a lock left by a stopped app does not block changes',t=>{
   assert.equal(fs.existsSync(file+'.lock'),false)
 })
 
+test('a cookie login replaces the previous bearer token',t=>{
+  const file = path.join(temp(t),'shared-accounts.json')
+  const store = new SharedAccounts(file)
+  store.upsert({coreUrl:'https://core.example',email:'one@example.org',tokens:{accessToken:'old-bearer'}})
+  const next = store.upsert({coreUrl:'https://core.example',email:'one@example.org',tokens:{accessToken:null,sessionCookie:'blasto_core=fresh'}})
+  assert.equal(next.tokens.accessToken,null)
+  assert.equal(next.tokens.sessionCookie,'blasto_core=fresh')
+  assert.equal(store.active().tokens.accessToken,null)
+})
+
 test('fields and times saved by other Blasto apps are understood and kept',t=>{
   const file = path.join(temp(t),'shared-accounts.json')
   const store = new SharedAccounts(file)

@@ -84,3 +84,14 @@ test('load removes leftover labels and max_concurrency from settings.json',t=>{
   assert.equal(store.current.max_concurrency,undefined)
   assert.doesNotMatch(fs.readFileSync(file,'utf8'),/"labels"|"max_concurrency"/)
 })
+test('older settings start with no bound node account',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({
+    language:'en',theme_preference:'system',role:'worker',installed:false,auto:false,
+    profiles:{worker:{role:'worker',node_id:'node-worker',core:'https://core.example',workspace:dir,providers:['local']}},
+    sealed:{}
+  }))
+  const store = new Store(dir)
+  assert.equal(store.data.nodeAccountId,'')
+})

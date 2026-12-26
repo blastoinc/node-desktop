@@ -38,6 +38,7 @@ class Store {
     for (const entry of Object.values(this.data.profiles)) cleaned = dropRemoved(entry) || cleaned
     if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
     if (typeof this.data.lastBlastoUrl !== 'string') this.data.lastBlastoUrl = ''
+    if (typeof this.data.nodeAccountId !== 'string') this.data.nodeAccountId = ''
     for (const role of ROLES) {
       if (this.data.profiles[role].core === 'https://core.blasto.dev') {
         const previous = this.data.role

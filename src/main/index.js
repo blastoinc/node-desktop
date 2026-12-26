@@ -139,7 +139,21 @@ async function endSessions(list) {
   return results.every(Boolean)
 }
 function signedIn() {
-  return !!(accountCredential(accounts?.active()) || store.token() || sessionToken)
+  return !!(accountCredential(accounts?.active()) || anyNodeToken() || sessionToken)
+}
+function nodeAccountId() {
+  return accounts?.active()?.id || ''
+}
+function nodeCredentialsMatch() {
+  const active = nodeAccountId()
+  if (!anyNodeToken()) return true
+  if (!active) return !store.data.nodeAccountId
+  return store.data.nodeAccountId === active
+}
+async function reconcileNodeAccount() {
+  if (nodeCredentialsMatch()) return false
+  await dropNodeSession()
+  return true
 }
 async function restoreShared() {
   const active = accounts.active()
@@ -191,7 +205,8 @@ async function pollQr() {
     if (status.status === 'approved') {
       const token = status.token || status.accessToken || status.access_token
       if (!token) throw Error('token')
-      await finishQrLogin(current.core,token)
+      try { await finishQrLogin(current.core,token) }
+      catch (err) { await noteFailure(err) }
       return
     }
     if (['denied','expired','rejected'].includes(status.status)) {
@@ -216,6 +231,7 @@ async function dropNodeSession() {
     store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
   }
   store.data.role = current
+  store.data.nodeAccountId = ''
   store.save()
 }
 async function adoptAccount(account) {
@@ -320,6 +336,8 @@ async function register(p,credential,kind) {
   }
   runtime.free = null
   store.update(p,token)
+  store.data.nodeAccountId = token ? nodeAccountId() : store.data.nodeAccountId
+  store.save()
   if (resume && token) start(client,p,token)
   await refreshLicense()
   publish(kind === 'save' ? 'settings':'finish','saved')
@@ -559,6 +577,16 @@ async function execute(action,value) {
   store.save()
   publish(undefined,'saved')
 }
+async function noteFailure(err) {
+  if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
+  if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
+    runtime.hold(err)
+    publish()
+    return
+  }
+  loginError = true
+  publish(undefined,Object.hasOwn(catalogs.en,err.message) ? err.message : 'failed')
+}
 async function command(action,value) {
   try {
     return await dispatch(action,value)
@@ -621,7 +649,8 @@ async function ready() {
   store = new Store(app.getPath('userData'),require('electron').safeStorage,language)
   accounts = new SharedAccounts()
   await restoreShared()
-  if (sessionToken && !store.token()) await adoptAccount(accounts.active())
+  await reconcileNodeAccount()
+  if (sessionToken && !anyNodeToken()) await adoptAccount(accounts.active())
   applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
   const background = process.argv.includes('--background')
@@ -667,6 +696,8 @@ async function syncShared() {
     const restored = await restoreShared()
     const active = accounts.active()
     if (restored && accountCredential(active) && accountCredential(active) !== before) {
+      await adoptAccount(active)
+    } else if (restored && await reconcileNodeAccount() && sessionToken) {
       await adoptAccount(active)
     } else if (!restored && before) {
       sessionToken = null

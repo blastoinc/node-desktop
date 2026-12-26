@@ -51,4 +51,8 @@ test('renderer state never includes shared account tokens',()=>{
   assert.match(store,/flag:'wx'/)
   assert.doesNotMatch(html+app,/https:\/\/core\.blasto\.dev|https:\/\/node\.blasto\.dev/)
   assert.doesNotMatch(fs.readFileSync('src/main/store.js','utf8'),/core:'https:\/\/core\.blasto\.dev'/)
+  assert.match(main,/anyNodeToken\(\) \|\| sessionToken/)
+  assert.match(main,/store\.data\.nodeAccountId === active/)
+  assert.match(main,/await reconcileNodeAccount\(\)/)
+  assert.match(main,/catch \(err\) \{ await noteFailure\(err\) \}/)
 })
