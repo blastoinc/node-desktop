@@ -7,7 +7,7 @@ const {Auth,mint} = require('./auth')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
 const {detect,detectRole,probe,defaults} = require('./backend-probe')
-const {adminUrl,setupChecklistUrl} = require('./links')
+const {adminUrl,setupChecklistUrl,safeExternalUrl} = require('./links')
 const {ask,guides} = require('../shared/help')
 const {search} = require('../shared/bm25')
 const menu = require('./menu')
@@ -283,6 +283,7 @@ async function dispatch(action,value) {
     }
     case 'probe': return probe(value.backend,value.endpoint)
     case 'search': return search(guides[store.data.language],value)
+    case 'openLink': return shell.openExternal(safeExternalUrl(value))
     case 'ask': {
       const token = store.token()
       const core = runtime.status === 'connected' && token ? coreFor(store.current.core) : null
@@ -315,7 +316,10 @@ async function ready() {
     applyNativeTheme()
     publish()
   })
-  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.setWindowOpenHandler(({url})=>{
+    try { shell.openExternal(safeExternalUrl(url)) } catch {}
+    return {action:'deny'}
+  })
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })

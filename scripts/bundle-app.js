@@ -15,6 +15,7 @@ const node = ['--platform=node','--target=node22','--format=cjs','--external:ele
 esbuild('src/main/index.js',...node,'--external:electron-updater','--outfile=dist-app/main.js')
 esbuild('src/preload/index.js',...node,'--outfile=dist-app/preload/index.js')
 esbuild('src/renderer/app.js','src/renderer/styles.css','--format=iife','--outdir=dist-app/renderer','--loader:.woff2=copy','--loader:.ttf=copy','--asset-names=fonts/[name]')
+esbuild('src/renderer/markdown.js','--format=iife','--outfile=dist-app/renderer/markdown.js')
 fs.copyFileSync(path.join(root,'src/renderer/index.html'),path.join(root,'dist-app/renderer/index.html'))
 fs.copyFileSync(path.join(root,'src/renderer/theme.js'),path.join(root,'dist-app/renderer/theme.js'))
 fs.mkdirSync(path.join(root,'dist-app/renderer/fonts'),{recursive:true})

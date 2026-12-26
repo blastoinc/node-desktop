@@ -13,5 +13,6 @@
   "placeholderParity":true,
   "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",
   "allowEmpty":false,
-  "dateTime":{"formatter":"Intl.DateTimeFormat","dateStyle":"medium","timeStyle":"medium"}
+  "dateTime":{"formatter":"Intl.DateTimeFormat","dateStyle":"medium","timeStyle":"medium"},
+  "markdown":"Docs and Help assistant answers render Markdown after HTML escaping. Links open only for http, https and mailto."
 }

@@ -138,10 +138,22 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px}
 dd{margin-left:14px;font-family:var(--blasto-font-mono);font-size:13px}
 #metrics{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
 #metrics>div{padding:16px;margin:0;font-size:18px;font-weight:600}
-pre,#messages p{white-space:pre-wrap}
+pre{white-space:pre-wrap}
 pre,code{font-family:var(--blasto-font-mono)}
 pre{height:195px;overflow:auto;background:var(--blasto-bg-sunken);padding:14px;border-radius:var(--blasto-radius-input);font-size:13px;border:1px solid var(--blasto-line)}
 code{padding:1px 6px;border-radius:6px;background:var(--blasto-accent-soft);color:var(--blasto-accent)}
+.markdown{color:var(--blasto-ink)}
+.markdown p,.markdown li,.markdown td,.markdown th{color:var(--blasto-ink)}
+.markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6{margin:14px 0 6px}
+.markdown p,.markdown ul,.markdown ol,.markdown blockquote,.markdown pre,.markdown table{margin:8px 0}
+.markdown ul,.markdown ol{padding-left:1.4em}
+.markdown blockquote{padding:4px 12px;border-left:3px solid var(--blasto-accent);color:var(--blasto-muted)}
+.markdown pre{height:auto;max-height:320px}
+.markdown pre code{padding:0;background:transparent;color:inherit}
+.markdown table{border-collapse:collapse;width:100%;font-size:14px}
+.markdown th,.markdown td{border:1px solid var(--blasto-line);padding:6px 10px;text-align:left}
+.markdown th{background:var(--blasto-surface-alt)}
+.markdown a{color:var(--blasto-accent)}
 .books{grid-template-columns:minmax(150px,27%) 1fr}
 article{padding:0 12px;line-height:1.7}
 article p{color:var(--blasto-ink)}
