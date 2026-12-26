@@ -341,6 +341,17 @@ $('passwordLogin').onsubmit = handle(async event=>{
 })
 click('refreshQr', ()=> data?.qr?.mode === 'link' ? call('startQrLink') : call('startQrLogin', loginUrl() || data.lastBlastoUrl))
 click('cancelQr', ()=>call('cancelQr'))
+click('loginLaunchStack', async()=>{
+  $('loginLaunchStack').disabled = true
+  feedback('loginStackStatus', t.waiting, 'queued')
+  try {
+    await call('stack',{tls:$('loginTls').checked,worker:$('loginEnableWorker').checked,mode:data.stack.mode})
+    feedback('loginStackStatus', t.stackReady, 'success')
+  } catch (err) {
+    feedback('loginStackStatus', err.message || t.stackFailed, 'error')
+    throw err
+  } finally { $('loginLaunchStack').disabled = false }
+})
 click('loginTest', async()=>{
   feedback('loginStatus', t.waiting, 'queued')
   try {

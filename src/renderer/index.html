@@ -38,6 +38,13 @@
 <p id="loginStatus" class="feedback" hidden></p>
 <details id="moreOptions"><summary data-t="moreOptions"></summary>
 <button type="button" id="loginTest" data-t="test"></button>
+<details id="loginLocalStack"><summary data-t="localStack"></summary>
+<p data-t="stackHint"></p>
+<label><input type="checkbox" id="loginTls"><span data-t="localTLS"></span></label>
+<label><input type="checkbox" id="loginEnableWorker" checked><span data-t="enableWorker"></span></label>
+<button type="button" id="loginLaunchStack" data-t="launchStack"></button>
+<p id="loginStackStatus" class="feedback" hidden></p>
+</details>
 <form id="passwordLogin" method="post">
 <label><span data-t="username"></span><input id="username" name="username" type="text" autocomplete="username"></label>
 <label><span data-t="password"></span><input id="password" name="password" type="password" autocomplete="current-password"></label>

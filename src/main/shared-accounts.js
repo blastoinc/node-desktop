@@ -232,9 +232,10 @@ class SharedAccounts {
     return account
   }
 
-  signOut(id = this.data.activeAccountId) {
+  signOut(id) {
     this.reload()
-    this.data.accounts = this.data.accounts.filter(account => account.id !== id)
+    const target = id || this.pickActive()?.id
+    this.data.accounts = this.data.accounts.filter(account => account.id !== target)
     const next = this.pickActive()
     this.data.activeAccountId = next?.id || null
     this.save()

@@ -11,7 +11,7 @@ function normalizeUrl(input, backend = false) {
 function normalizeBlastoUrl(input) {
   const value = String(input || '').trim()
   if (!value) throw Error('url')
-  const withProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) ? value : 'https://' + value
+  const withProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) ? value : 'https://' + value
   return normalizeUrl(withProtocol)
 }
 

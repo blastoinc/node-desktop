@@ -100,9 +100,25 @@ function identityFrom(me,token,core) {
     }
   }
 }
+function anyNodeToken() {
+  const current = store.data.role
+  try {
+    for (const role of ROLES) {
+      store.data.role = role
+      if (store.token()) return true
+    }
+    return false
+  } finally {
+    store.data.role = current
+  }
+}
+function sessionCore() {
+  return accounts?.active()?.coreUrl || accounts?.active()?.baseUrl || store.data.lastBlastoUrl || store.current.core
+}
 async function rememberAccount(core,token) {
   const me = await coreFor(core).me(token)
   if (me.authenticated === false) throw Error('401')
+  if (anyNodeToken()) await dropNodeSession()
   const account = accounts.upsert(identityFrom(me,token,core))
   sessionToken = token
   loginError = false
@@ -186,8 +202,14 @@ async function dropNodeSession() {
   auth.pending = null
   runtime.stop()
   runtime.metrics = runtime.last = undefined
-  const p = store.current
-  store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
+  const current = store.data.role
+  for (const role of ROLES) {
+    store.data.role = role
+    const p = store.current
+    store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
+  }
+  store.data.role = current
+  store.save()
 }
 async function adoptAccount(account) {
   sessionToken = accountCredential(account)
@@ -255,6 +277,10 @@ function validate(input) {
   const {role,node_id} = store.current
   const core = normalizeBlastoUrl(input.core)
   if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
+  if (sessionToken && !store.token()) {
+    const bound = sessionCore()
+    if (bound && core !== normalizeBlastoUrl(bound)) throw Error('disconnectFirst')
+  }
   const max_concurrency = Number.isInteger(input.max_concurrency) ? input.max_concurrency : store.current.max_concurrency
   const labels = Array.isArray(input.labels) ? input.labels : store.current.labels
   const {providers,workspace,backend,storage} = input

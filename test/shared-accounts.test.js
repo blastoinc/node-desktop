@@ -103,4 +103,7 @@ test('missing activeAccountId restores the most recently used account',t=>{
   fs.writeFileSync(file,JSON.stringify(raw))
   const restored = new SharedAccounts(file)
   assert.equal(restored.pickActive().email,'two@example.org')
+  const next = restored.signOut()
+  assert.equal(next.email,'one@example.org')
+  assert.equal(restored.data.accounts.length,1)
 })

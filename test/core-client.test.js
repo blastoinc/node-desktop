@@ -12,6 +12,8 @@ test('bare Blasto hosts become HTTPS and loopback HTTP stays explicit',()=>{
   assert.equal(normalizeBlastoUrl(' https://core.example.org/base/// '),'https://core.example.org/base')
   assert.equal(normalizeBlastoUrl('http://localhost:8765'),'http://localhost:8765')
   assert.equal(normalizeBlastoUrl('http://127.0.0.1:8765'),'http://127.0.0.1:8765')
+  assert.equal(normalizeBlastoUrl('core.example.org:8443'),'https://core.example.org:8443')
+  assert.equal(normalizeBlastoUrl('localhost:8765'),'https://localhost:8765')
   assert.throws(()=>normalizeBlastoUrl(''))
   assert.throws(()=>normalizeBlastoUrl('http://core.example.org'))
 })
