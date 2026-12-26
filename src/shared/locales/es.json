@@ -134,5 +134,6 @@
   "setupChecklist": "Abrir la lista de configuración",
   "setupChecklistHint": "Siga la lista de configuración en Blasto Core. Esta aplicación solo conecta este equipo.",
   "roleDetectedModel": "Este equipo parece un servidor de modelos de IA.",
-  "roleDetectedWorker": "Este equipo parece un nodo de cómputo."
+  "roleDetectedWorker": "Este equipo parece un nodo de cómputo.",
+  "changeMode": "Cambiar modo"
 }

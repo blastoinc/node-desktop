@@ -134,5 +134,6 @@
   "setupChecklist": "Open the setup checklist",
   "setupChecklistHint": "Follow the setup checklist in Blasto Core. This app only connects this computer.",
   "roleDetectedModel": "This computer looks like an AI model server.",
-  "roleDetectedWorker": "This computer looks like a compute worker."
+  "roleDetectedWorker": "This computer looks like a compute worker.",
+  "changeMode": "Change mode"
 }
