@@ -36,6 +36,7 @@
     "missing":null
   },
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash"],
+  "markdown":{"surfaces":["docs","help"],"escapeHtml":true,"features":["headings","emphasis","strikethrough","lists","blockquotes","inlineCode","fencedCode","tables","links"],"links":["http","https","mailto"],"open":"main process"},
   "setupDefaults":{
     "signIn":"browser",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional.",

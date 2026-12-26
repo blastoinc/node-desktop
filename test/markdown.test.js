@@ -1,0 +1,100 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const {renderMarkdown,safeHref,escapeHtml} = require('../src/renderer/markdown')
+const {guides} = require('../src/shared/help')
+
+test('renders full Markdown for Help and Docs',()=>{
+  const html = renderMarkdown([
+    '# Title',
+    '',
+    'A **bold** and *italic* and ~~gone~~ word with `code`.',
+    '',
+    '- one',
+    '- two',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '> quoted',
+    '',
+    '```js',
+    'const n = 1',
+    '```',
+    '',
+    '| Name | Port |',
+    '| --- | ---: |',
+    '| Core | 8765 |',
+    '',
+    'See [docs](https://blasto.dev) and <https://example.org>.'
+  ].join('\n'))
+  assert.match(html,/<h1>Title<\/h1>/)
+  assert.match(html,/<strong>bold<\/strong>/)
+  assert.match(html,/<em>italic<\/em>/)
+  assert.match(html,/<del>gone<\/del>/)
+  assert.match(html,/<code>code<\/code>/)
+  assert.match(html,/<ul><li>one<\/li><li>two<\/li><\/ul>/)
+  assert.match(html,/<ol><li>first<\/li><li>second<\/li><\/ol>/)
+  assert.match(html,/<blockquote><p>quoted<\/p><\/blockquote>/)
+  assert.match(html,/<pre><code class="language-js">const n = 1<\/code><\/pre>/)
+  assert.match(html,/<table>.*<th>Name<\/th>.*<td style="text-align:right">8765<\/td>.*<\/table>/)
+  assert.match(html,/<a href="https:\/\/blasto.dev\/" rel="noopener noreferrer">docs<\/a>/)
+  assert.match(html,/<a href="https:\/\/example.org\/" rel="noopener noreferrer">https:\/\/example.org<\/a>/)
+})
+
+test('escapes raw HTML before Markdown and blocks unsafe links',()=>{
+  const html = renderMarkdown([
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '[xss](javascript:alert(1))',
+    '[data](data:text/html,hi)',
+    '[file](file:///etc/passwd)',
+    '[ok](https://example.org)',
+    '[mail](mailto:support@blasto.dev)',
+    '`<b>code</b>`',
+    '```',
+    '<iframe src="https://evil.test"></iframe>',
+    '```'
+  ].join('\n\n'))
+  assert.equal(escapeHtml('<b a="c">'),'&lt;b a=&quot;c&quot;&gt;')
+  assert.equal(safeHref('javascript:alert(1)'),null)
+  assert.equal(safeHref('https://user:pass@example.org'),null)
+  assert.doesNotMatch(html,/<script/i)
+  assert.doesNotMatch(html,/<img/i)
+  assert.doesNotMatch(html,/<iframe/i)
+  assert.doesNotMatch(html,/href="javascript:/i)
+  assert.doesNotMatch(html,/href="data:/i)
+  assert.doesNotMatch(html,/href="file:/i)
+  assert.match(html,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/)
+  assert.match(html,/\[xss\]\(javascript:alert\(1\)\)/)
+  assert.match(html,/<a href="https:\/\/example.org\/" rel="noopener noreferrer">ok<\/a>/)
+  assert.match(html,/<a href="mailto:support@blasto.dev" rel="noopener noreferrer">mail<\/a>/)
+  assert.match(html,/<code>&lt;b&gt;code&lt;\/b&gt;<\/code>/)
+  assert.match(html,/<pre><code>&lt;iframe src=&quot;https:\/\/evil.test&quot;&gt;&lt;\/iframe&gt;<\/code><\/pre>/)
+})
+
+test('Docs guides keep headings, code and the core-safety link',()=>{
+  const html = renderMarkdown(guides.en.find(doc=>doc.id==='getting-started').body)
+  assert.match(html,/<h2>Prepare the machine<\/h2>/)
+  assert.match(html,/<code>CORE_SECRET_KEY<\/code>/)
+  assert.match(html,/<a href="https:\/\/github.com\/blastoinc\/core-safety" rel="noopener noreferrer">core-safety<\/a>/)
+  assert.doesNotMatch(html,/<script/i)
+})
+
+test('Help chat and Docs viewer share the Markdown renderer',()=>{
+  const html = fs.readFileSync('src/renderer/index.html','utf8')
+  const app = fs.readFileSync('src/renderer/app.js','utf8')
+  const main = fs.readFileSync('src/main/index.js','utf8')
+  const service = JSON.parse(fs.readFileSync('spec/service.blastospec','utf8'))
+  const catalog = JSON.parse(fs.readFileSync('spec/i18n.blastospec','utf8'))
+  assert.match(html,/<script defer src="markdown.js"><\/script>/)
+  assert.match(app,/markdownView\(doc\.body\)/)
+  assert.match(app,/markdownView\(result\.answer\)/)
+  assert.match(app,/openLink/)
+  assert.doesNotMatch(app,/element\('p',result\.answer\)/)
+  assert.match(main,/case 'openLink': return shell\.openExternal\(safeExternalUrl\(value\)\)/)
+  assert.deepEqual(service.markdown.links,['http','https','mailto'])
+  assert.equal(service.markdown.escapeHtml,true)
+  assert.match(catalog.markdown,/HTML escaping/)
+})

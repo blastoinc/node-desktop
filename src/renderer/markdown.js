@@ -1,0 +1,213 @@
+(function (root) {
+  const ENTITIES = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
+  const SAFE_PROTOCOL = /^(https?:|mailto:)/i
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ENTITIES[ch])
+  }
+
+  function decodeEntities(value) {
+    return String(value ?? '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+  }
+
+  function safeHref(value) {
+    const raw = decodeEntities(value).trim()
+    if (!raw || /[\s<>]/.test(raw) || !SAFE_PROTOCOL.test(raw)) return null
+    try {
+      const url = new URL(raw)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'mailto:') return null
+      if (url.username || url.password) return null
+      return escapeHtml(url.href)
+    } catch {
+      return null
+    }
+  }
+
+  function fenceLanguage(value) {
+    const language = decodeEntities(value).trim().toLowerCase()
+    return /^[a-z0-9_+-]+$/.test(language) ? language : ''
+  }
+
+  function renderInline(escaped) {
+    const slots = []
+    const hold = html => {
+      const key = '\u0000' + slots.length + '\u0000'
+      slots.push(html)
+      return key
+    }
+    let text = escaped
+    text = text.replace(/`([^`]+)`/g, (_, code) => hold('<code>' + code + '</code>'))
+    text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt) => hold(alt))
+    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (all, label, dest) => {
+      const href = safeHref(dest)
+      if (!href) return all
+      return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label) + '</a>')
+    })
+    text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
+      const href = safeHref(dest)
+      if (!href) return all
+      return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
+    })
+    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest) => {
+      const href = safeHref(dest.replace(/[),.;:]+$/, ''))
+      if (!href) return all
+      const trimmed = dest.replace(/[),.;:]+$/, '')
+      const trail = dest.slice(trimmed.length)
+      return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
+    })
+    text = text.replace(/~~(.+?)~~/g, (_, inner) => hold('<del>' + renderInline(inner) + '</del>'))
+    text = text.replace(/\*\*(.+?)\*\*/g, (_, inner) => hold('<strong>' + renderInline(inner) + '</strong>'))
+    text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner) + '</strong>'))
+    text = text.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner) + '</em>'))
+    text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner) + '</em>'))
+    return text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)])
+  }
+
+  function splitRow(line) {
+    let row = line.trim()
+    if (row.startsWith('|')) row = row.slice(1)
+    if (row.endsWith('|')) row = row.slice(0, -1)
+    return row.split('|').map(cell => cell.trim())
+  }
+
+  function isTableDivider(line) {
+    return /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(line)
+  }
+
+  function alignOf(cell) {
+    const value = cell.trim()
+    if (value.startsWith(':') && value.endsWith(':')) return 'center'
+    if (value.endsWith(':')) return 'right'
+    if (value.startsWith(':')) return 'left'
+    return ''
+  }
+
+  function renderTable(header, divider, rows) {
+    const heads = splitRow(header)
+    const aligns = splitRow(divider).map(alignOf)
+    const cell = (tag, value, index) => {
+      const align = aligns[index] ? ' style="text-align:' + aligns[index] + '"' : ''
+      return '<' + tag + align + '>' + renderInline(value) + '</' + tag + '>'
+    }
+    return '<table><thead><tr>' + heads.map((value, index) => cell('th', value, index)).join('') +
+      '</tr></thead><tbody>' + rows.map(row => {
+        const cells = splitRow(row)
+        return '<tr>' + heads.map((_, index) => cell('td', cells[index] || '', index)).join('') + '</tr>'
+      }).join('') + '</tbody></table>'
+  }
+
+  function isBlockStart(line, next) {
+    return !line.trim() || /^```/.test(line) || /^#{1,6}\s+\S/.test(line) || /^>\s?/.test(line) ||
+      /^[-*+]\s+\S/.test(line) || /^\d+\.\s+\S/.test(line) ||
+      (line.includes('|') && next && isTableDivider(next))
+  }
+
+  function renderList(lines, start, ordered) {
+    const items = []
+    const pattern = ordered ? /^\d+\.\s+(.*)$/ : /^[-*+]\s+(.*)$/
+    let index = start
+    while (index < lines.length) {
+      const match = lines[index].match(pattern)
+      if (!match) break
+      const parts = [match[1]]
+      index++
+      while (index < lines.length && lines[index].trim() && !pattern.test(lines[index]) &&
+        !isBlockStart(lines[index], lines[index + 1]) && /^\s+/.test(lines[index])) {
+        parts.push(lines[index].trim())
+        index++
+      }
+      items.push('<li>' + renderInline(parts.join(' ')) + '</li>')
+    }
+    const tag = ordered ? 'ol' : 'ul'
+    return {html: '<' + tag + '>' + items.join('') + '</' + tag + '>', next: index}
+  }
+
+  function renderBlocks(escaped) {
+    const lines = escaped.split('\n')
+    const html = []
+    let index = 0
+    while (index < lines.length) {
+      const line = lines[index]
+      if (!line.trim()) {
+        index++
+        continue
+      }
+      const fence = line.match(/^```(.*)$/)
+      if (fence) {
+        const body = []
+        index++
+        while (index < lines.length && !/^```\s*$/.test(lines[index])) {
+          body.push(lines[index])
+          index++
+        }
+        if (index < lines.length) index++
+        const language = fenceLanguage(fence[1])
+        const className = language ? ' class="language-' + language + '"' : ''
+        html.push('<pre><code' + className + '>' + body.join('\n') + '</code></pre>')
+        continue
+      }
+      const heading = line.match(/^(#{1,6})\s+(.+)$/)
+      if (heading) {
+        const level = heading[1].length
+        html.push('<h' + level + '>' + renderInline(heading[2].replace(/\s+#+\s*$/, '')) + '</h' + level + '>')
+        index++
+        continue
+      }
+      if (line.includes('|') && isTableDivider(lines[index + 1] || '')) {
+        const header = line
+        const divider = lines[index + 1]
+        const rows = []
+        index += 2
+        while (index < lines.length && lines[index].includes('|') && lines[index].trim()) {
+          rows.push(lines[index])
+          index++
+        }
+        html.push(renderTable(header, divider, rows))
+        continue
+      }
+      if (/^>\s?/.test(line)) {
+        const quoted = []
+        while (index < lines.length && /^>\s?/.test(lines[index])) {
+          quoted.push(lines[index].replace(/^>\s?/, ''))
+          index++
+        }
+        html.push('<blockquote>' + renderBlocks(quoted.join('\n')) + '</blockquote>')
+        continue
+      }
+      if (/^[-*+]\s+\S/.test(line)) {
+        const list = renderList(lines, index, false)
+        html.push(list.html)
+        index = list.next
+        continue
+      }
+      if (/^\d+\.\s+\S/.test(line)) {
+        const list = renderList(lines, index, true)
+        html.push(list.html)
+        index = list.next
+        continue
+      }
+      const paragraph = [line]
+      index++
+      while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index], lines[index + 1])) {
+        paragraph.push(lines[index])
+        index++
+      }
+      html.push('<p>' + renderInline(paragraph.join(' ')) + '</p>')
+    }
+    return html.join('')
+  }
+
+  function renderMarkdown(source) {
+    const escaped = escapeHtml(String(source ?? '').replace(/\r\n?/g, '\n').replace(/\u0000/g, ''))
+    return renderBlocks(escaped)
+  }
+
+  const api = {escapeHtml, safeHref, renderMarkdown}
+  if (typeof module === 'object' && module.exports) module.exports = api
+  else root.BlastoMarkdown = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)

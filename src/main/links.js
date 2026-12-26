@@ -4,6 +4,18 @@ function localHost(hostname) {
   return ['localhost','127.0.0.1','[::1]','core.localhost'].includes(hostname)
 }
 
+function safeExternalUrl(value) {
+  try {
+    if (typeof value !== 'string') throw Error('invalid')
+    const url = new URL(value.trim())
+    if (!['http:','https:','mailto:'].includes(url.protocol) || url.username || url.password) throw Error('invalid')
+    return url.href
+  } catch (err) {
+    if (err.message === 'invalid') throw err
+    throw Error('invalid')
+  }
+}
+
 function adminUrl(core, env = process.env) {
   if (env.ADMIN_PUBLIC_URL) {
     try { return normalizeUrl(env.ADMIN_PUBLIC_URL) } catch {}
@@ -24,4 +36,4 @@ function setupChecklistUrl(core, env = process.env) {
   return url.href.replace(/\/+$/, '') + '/#settings'
 }
 
-module.exports = {adminUrl,setupChecklistUrl}
+module.exports = {adminUrl,setupChecklistUrl,safeExternalUrl}
