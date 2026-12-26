@@ -163,11 +163,14 @@ test('Node saves its own account beside one that another app saved',t=>{
   const store = new SharedAccounts(path.join(temp(t),'shared-accounts.json'))
   const core = 'https://core.example.org'
   const id = accountId(core,'ada@example.org')
-  assert.equal(store.freeId(id,'other'),id)
-  store.upsert({id,baseUrl:core,coreUrl:core,email:'ada@example.org',tokens:{sessionCookie:'blasto_core=abc'}})
-  assert.equal(store.freeId(id,'other'),id)
+  const saved = store.upsert({id,alternateId:'other',baseUrl:core,coreUrl:core,email:'ada@example.org',tokens:{sessionCookie:'blasto_core=abc'}})
+  assert.equal(saved.id,id)
   const raw = JSON.parse(fs.readFileSync(store.file,'utf8'))
   raw.accounts[0].clientId = 'forge'
   fs.writeFileSync(store.file,JSON.stringify(raw))
-  assert.equal(store.freeId(id,'other'),'other')
+  const beside = store.upsert({id,alternateId:'other',baseUrl:core,coreUrl:core,email:'ada@example.org',tokens:{sessionCookie:'blasto_core=node'}})
+  assert.equal(beside.id,'other')
+  const kept = JSON.parse(fs.readFileSync(store.file,'utf8')).accounts
+  assert.equal(kept.find(account=>account.id===id).clientId,'forge')
+  assert.equal(kept.length,2)
 })

@@ -120,7 +120,7 @@ async function rememberAccount(core,token) {
   if (me.authenticated === false) throw Error('401')
   if (anyNodeToken()) await dropNodeSession()
   const identity = identityFrom(me,token,core)
-  const account = accounts.upsert({...identity,id:accounts.freeId(identity.id,accountId(core,'node:' + identity.subject))})
+  const account = accounts.upsert({...identity,alternateId:accountId(core,'node:' + identity.subject)})
   sessionToken = token
   loginError = false
   addingAccount = false
@@ -521,6 +521,7 @@ async function execute(action,value) {
       publish()
       return
     case 'cancelAddAccount':
+      auth.pending = null
       addingAccount = false
       loginError = false
       publish()

@@ -219,8 +219,8 @@ class SharedAccounts {
   }
 
   // Another app's account can already use this person's ID. Node keeps its own beside it, so both keep working.
+  // Call this only while the shared-file lock is held.
   freeId(id,other) {
-    this.reload()
     return this.data.accounts.some(account => account.id === id && account.clientId) ? other : id
   }
 
@@ -238,7 +238,8 @@ class SharedAccounts {
     return withLock(this.file,() => {
       this.reload()
       const now = new Date().toISOString()
-      const id = account.id || accountId(account.baseUrl || account.coreUrl,account.email || account.subject)
+      const wanted = account.id || accountId(account.baseUrl || account.coreUrl,account.email || account.subject)
+      const id = account.alternateId ? this.freeId(wanted,account.alternateId) : wanted
       const previous = this.data.accounts.find(item => item.id === id)
       // New credentials belong to a new Core session, so none from the old one may stay beside them.
       const kept = account.tokens?.accessToken || account.tokens?.sessionCookie ? undefined : previous?.tokens

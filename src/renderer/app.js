@@ -127,7 +127,9 @@ function renderQr() {
     $('qrImage').innerHTML = qr.svg
   }
   const tick = () => {
-    const seconds = Math.max(0, Math.ceil((qr.expiresAt - Date.now()) / 1000))
+    const current = data?.qr
+    if (!current) return
+    const seconds = Math.max(0, Math.ceil((current.expiresAt - Date.now()) / 1000))
     $('qrCountdown').textContent = t.qrExpires.replace('{seconds}', String(seconds))
   }
   tick()

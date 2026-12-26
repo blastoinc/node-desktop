@@ -63,4 +63,7 @@ test('renderer state never includes shared account tokens',()=>{
   assert.match(main,/command\('callback',result,true\)/)
   assert.match(main,/linkSource\(currentAccount\(\),p,token\)/)
   assert.match(app,/if \(!\$\('core'\)\.value\) \$\('core'\)\.value = data\.profile\.core \|\| data\.lastBlastoUrl/)
+  assert.match(app,/const current = data\?\.qr/)
+  assert.match(main,/case 'cancelAddAccount':\n      auth\.pending = null/)
+  assert.match(main,/alternateId:accountId\(core,'node:' \+ identity\.subject\)/)
 })
