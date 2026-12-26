@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {CoreClient,normalizeUrl,normalizeBlastoUrl} = require('../src/main/core-client')
+const {CoreClient,normalizeUrl,normalizeBlastoUrl,linkCode} = require('../src/main/core-client')
 const {mint} = require('../src/main/auth')
 test('normalizes base paths and rejects credential leaks',()=>{
   assert.equal(normalizeUrl(' https://EXAMPLE.com/core/// '),'https://example.com/core')
@@ -107,6 +107,16 @@ test('QR create and status use the canonical v1 routes', async () => {
   assert.equal(calls[1][0], 'https://core.example.org/api/auth/qr/status?challengeId=ch1')
   assert.equal(calls[1][1], 'GET')
   assert.equal(calls[1][2]['X-QR-Poll-Token'], 'poll')
+})
+test('an approved QR code signs in with the Core cookie and a link code comes from the QR address', async () => {
+  const c = new CoreClient('https://core.example.org', async () => Response.json(
+    {status:'approved',email:'chris@example.org',tokens:{accessToken:'app-only',refreshToken:'r'}},
+    {headers:{'set-cookie':'blasto_core=signed; HttpOnly; Secure'}}))
+  assert.equal((await c.qrStatus('ch1','poll')).token, 'cookie:blasto_core=signed')
+  assert.equal(linkCode({challengeId:'ch2',qrUri:'blasto://qr-login?v=1&core=https%3A%2F%2Fcore.example.org&mode=link&code=code-2'}), 'code-2')
+  assert.equal(linkCode({code:'code-1'}), 'code-1')
+  assert.equal(linkCode({qrUri:'https://core.example.org/?code=x'}), '')
+  assert.equal(linkCode({}), '')
 })
 test('password login keeps a session cookie when Core returns no token', async () => {
   const c = new CoreClient('https://core.example.org', async (url, options) => {

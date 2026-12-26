@@ -234,6 +234,8 @@ class SharedAccounts {
       const now = new Date().toISOString()
       const id = account.id || accountId(account.baseUrl || account.coreUrl,account.email || account.subject)
       const previous = this.data.accounts.find(item => item.id === id)
+      // New credentials belong to a new Core session, so none from the old one may stay beside them.
+      const kept = account.tokens?.accessToken || account.tokens?.sessionCookie ? undefined : previous?.tokens
       const next = {
         ...previous,
         id,
@@ -243,11 +245,11 @@ class SharedAccounts {
         displayName:account.displayName || account.email || '',
         avatarUrl:account.avatarUrl || '',
         tokens:{
-          accessToken:account.tokens?.accessToken || previous?.tokens?.accessToken || null,
-          refreshToken:account.tokens?.refreshToken || previous?.tokens?.refreshToken || null,
-          expiresAt:account.tokens?.expiresAt ?? previous?.tokens?.expiresAt ?? null,
-          idToken:account.tokens?.idToken || previous?.tokens?.idToken || null,
-          sessionCookie:account.tokens?.sessionCookie || previous?.tokens?.sessionCookie || null
+          accessToken:account.tokens?.accessToken || kept?.accessToken || null,
+          refreshToken:account.tokens?.refreshToken || kept?.refreshToken || null,
+          expiresAt:account.tokens?.expiresAt ?? kept?.expiresAt ?? null,
+          idToken:account.tokens?.idToken || kept?.idToken || null,
+          sessionCookie:account.tokens?.sessionCookie || kept?.sessionCookie || null
         },
         addedAt:previous?.addedAt || now,
         lastUsedAt:now

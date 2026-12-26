@@ -25,6 +25,16 @@ function cookieFrom(res) {
   return ''
 }
 
+// Core returns a link code inside its QR address, not as a field of its own.
+function linkCode(created) {
+  const direct = created.code || created.linkCode || created.link_code
+  if (direct) return direct
+  try {
+    const url = new URL(created.qrUri || created.qr_uri)
+    return url.protocol === 'blasto:' ? url.searchParams.get('code') || '' : ''
+  } catch { return '' }
+}
+
 function httpsUrl(value) {
   try {
     const url = new URL(value)
@@ -74,7 +84,7 @@ class CoreClient {
     else if (token) headers.Authorization = 'Bearer ' + token
     return headers
   }
-  async call(path, token, data, extra = {}) {
+  async call(path, token, data, extra = {}, seen = () => {}) {
     const headers = {...this.credentialHeaders(token),...extra}
     if (data) headers['Content-Type'] = 'application/json'
     const res = await this.request(this.base + (path.startsWith('/auth/') ? path : '/api/' + path), {
@@ -85,6 +95,7 @@ class CoreClient {
       const body = await res.json().catch(()=>null)
       fail(detailOf(body), body, res.status, this.base)
     }
+    seen(res)
     const result = res.status === 204 ? {} : await res.json()
     if (result && typeof result === 'object') {
       const detail = detailOf(result)
@@ -104,8 +115,12 @@ class CoreClient {
   me(token) { return this.call('auth/me',token) }
   mint(token,role) { return this.call('nodes/tokens',token,{role}) }
   qrCreate(mode,token) { return this.call('auth/qr/create',token || null,{mode}) }
-  qrStatus(challengeId,pollToken) {
-    return this.call('auth/qr/status?challengeId='+encodeURIComponent(challengeId),null,undefined,{'X-QR-Poll-Token':pollToken})
+  // Core signs an approved device in with a cookie. The tokens in that reply only work for other Blasto apps.
+  async qrStatus(challengeId,pollToken) {
+    let cookie = ''
+    const result = await this.call('auth/qr/status?challengeId='+encodeURIComponent(challengeId),null,undefined,
+      {'X-QR-Poll-Token':pollToken},res=>{ cookie = cookieFrom(res) })
+    return cookie ? {...result,token:'cookie:'+cookie} : result
   }
   async passwordLogin(username,password) {
     const headers = {Accept:'application/json','Content-Type':'application/json',Origin:new URL(this.base).origin}
@@ -159,4 +174,4 @@ class CoreClient {
   revoke(token,id) { return this.call('nodes/'+encodeURIComponent(id)+'/revoke',token,{}) }
   ask(token,data) { return this.call('help/ask',token,data) }
 }
-module.exports = {CoreClient,normalizeUrl,normalizeBlastoUrl,httpsUrl,cookieFrom}
+module.exports = {CoreClient,normalizeUrl,normalizeBlastoUrl,httpsUrl,cookieFrom,linkCode}
