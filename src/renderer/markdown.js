@@ -73,7 +73,18 @@
   }
 
   function restoreEscapes(text) {
-    return text.replace(/\u0000E(\d+)\u0001/g, (_, code) => escapeHtml(String.fromCharCode(Number(code))))
+    return text.replace(/ ?\u0000E10\u0001 ?/g, '<br>').replace(/\u0000E(\d+)\u0001/g, (_, code) => escapeHtml(String.fromCharCode(Number(code))))
+  }
+
+  // Two spaces or a backslash at the end of a line ask for a line break. Any other line end is a space.
+  // A break waits as the character code of a new line.
+  function joinLines(lines) {
+    return lines.map((line, i) => {
+      const text = line.trim()
+      if (i === lines.length - 1) return text
+      if (line.endsWith('  ')) return text + ' \u0000E10\u0001 '
+      return /(^|[^\\])(\\\\)*\\$/.test(line) ? text.slice(0, -1) + ' \u0000E10\u0001 ' : text + ' '
+    }).join('')
   }
 
   // A code span closes only with a run of backticks as long as the one that opened it.
@@ -95,7 +106,7 @@
       while (same.length && same[0] <= at) same.shift()
       if (!same.length) continue
       const start = runs[at].index + skip, end = runs[same[0]].index
-      html += holdEscapes(text.slice(from, start)) + hold('<code>' + text.slice(start + size, end) + '</code>')
+      html += holdEscapes(text.slice(from, start)) + hold('<code>' + text.slice(start + size, end).replace(/ \u0000E10\u0001 /g, ' ') + '</code>')
       from = end + size
       at = same[0]
     }
@@ -216,9 +227,14 @@
   }
 
   function isBlockStart(line, next) {
-    return !line.trim() || /^ {0,3}(?:```|~~~)/.test(line) || /^ {0,3}#{1,6}\s+\S/.test(line) || /^ {0,3}&gt;\s?/.test(line) ||
+    return !line.trim() || (fenceOf(line) && leadingIndent(line) <= 3) || /^ {0,3}#{1,6}\s+\S/.test(line) || /^ {0,3}&gt;\s?/.test(line) ||
       Boolean(listMarker(line)) ||
       (line.includes('|') && next && isTableDivider(next))
+  }
+
+  // Three backticks followed by another backtick on the same line are a code span, not a fence.
+  function fenceOf(line) {
+    return String(line || '').match(/^(\s*)(`{3,}(?!.*`)|~{3,})(.*)$/)
   }
 
   // Reads a code block whose fence is indented by up to `indent` spaces, which are not part of the code.
@@ -262,15 +278,22 @@
       const chunks = []
       let parts = [match.text]
       const flush = () => {
-        if (parts.length) chunks.push(renderInline(parts.join(' ')))
+        if (parts.length) chunks.push(renderInline(joinLines(parts)))
         parts = []
       }
-      index++
+      // Code can open right after the marker.
+      const opened = fenceOf(match.text)
+      if (opened) {
+        const code = readFence(lines, index, lines[index].length - match.text.length, opened[2], opened[3])
+        parts = []
+        chunks.push(code.html)
+        index = code.next
+      } else index++
       while (index < lines.length) {
         // A blank line stays inside the item only when an indented block follows it.
         let next = index
         while (next < lines.length && !lines[next].trim()) next++
-        const fence = (lines[next] || '').match(/^(\s+)(`{3,}|~{3,})(.*)$/)
+        const fence = fenceOf(lines[next])
         if (fence && leadingIndent(lines[next]) > indent) {
           flush()
           const code = readFence(lines, next, fence[1].length, fence[2], fence[3])
@@ -288,7 +311,7 @@
         }
         if (!lines[index].trim() || listMarker(lines[index]) ||
           (lines[index].includes('|') && isTableDivider(lines[index + 1] || '')) || leadingIndent(lines[index]) <= indent) break
-        parts.push(lines[index].trim())
+        parts.push(lines[index])
         index++
       }
       flush()
@@ -314,8 +337,8 @@
         continue
       }
       // Up to three spaces before a block do not change what it is.
-      const fence = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/)
-      if (fence) {
+      const fence = fenceOf(line)
+      if (fence && leadingIndent(line) <= 3) {
         const code = readFence(lines, index, fence[1].length, fence[2], fence[3])
         html.push(code.html)
         index = code.next
@@ -365,7 +388,7 @@
         paragraph.push(lines[index])
         index++
       }
-      html.push('<p>' + renderInline(paragraph.join(' ')) + '</p>')
+      html.push('<p>' + renderInline(joinLines(paragraph)) + '</p>')
     }
     return html.join('')
   }

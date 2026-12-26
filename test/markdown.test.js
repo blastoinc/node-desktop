@@ -254,3 +254,19 @@ test('Text next to code never reads as a placeholder',()=>{
     assert.equal(renderMarkdown('`a`'+text+'`b`'),'<p><code>a</code>'+text+'<code>b</code></p>')
   assert.equal(renderMarkdown('x\u0000E60\u0001y'),'<p>xE60y</p>')
 })
+
+test('Code can open right after a list marker',()=>{
+  assert.equal(renderMarkdown('- ```sh\n  echo first\n  ```\n- Next'),'<ul><li><pre><code class="language-sh">echo first</code></pre></li><li>Next</li></ul>')
+  assert.equal(renderMarkdown('1. ~~~\n   x\n\n     y\n   ~~~\n   more\n2. Next'),'<ol><li><pre><code>x\n\n  y</code></pre>more</li><li>Next</li></ol>')
+})
+
+test('Three backticks closed on the same line are a code span',()=>{
+  assert.equal(renderMarkdown('```ls``` lists\nmore'),'<p><code>ls</code> lists more</p>')
+  assert.equal(renderMarkdown('- a\n  ```ls``` b\n- c'),'<ul><li>a <code>ls</code> b</li><li>c</li></ul>')
+})
+
+test('Two spaces or a backslash at the end of a line break it',()=>{
+  assert.equal(renderMarkdown('One  \nTwo\\\nThree\nfour  '),'<p>One<br>Two<br>Three four</p>')
+  assert.equal(renderMarkdown('- a  \n  b\n- **c  \n  d**'),'<ul><li>a<br>b</li><li><strong>c<br>d</strong></li></ul>')
+  assert.equal(renderMarkdown('`a  \nb` c\\\\\nd'),'<p><code>a b</code> c\\ d</p>')
+})
