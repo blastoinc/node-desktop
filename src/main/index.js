@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url')
 const {Store,ROLES} = require('./store')
 const {CoreClient,normalizeUrl,normalizeBlastoUrl} = require('./core-client')
 const {SharedAccounts,accountId} = require('./shared-accounts')
+const {svg,approvePayload,linkPayload} = require('./qr')
 const {Auth,mint} = require('./auth')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
@@ -21,7 +22,7 @@ const stack = require('./local-stack')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
 const auth = new Auth()
-let accounts,sessionToken,loginError=false,addingAccount=false,syncing=false
+let accounts,sessionToken,loginError=false,addingAccount=false,syncing=false,qrSession=null,qrTimer=null
 function start(client,p,token) {
   const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     runtime.stop()
@@ -90,11 +91,12 @@ function identityFrom(me,token,core) {
     displayName:user.display_name || user.displayName || user.username || email,
     avatarUrl:user.avatarUrl || user.avatar_url || '',
     tokens:{
-      accessToken:token,
+      accessToken:typeof token === 'string' && token.startsWith('cookie:') ? null : token,
       refreshToken:me.refreshToken || me.refresh_token || user.refreshToken || null,
       expiresAt:me.expiresAt || me.expires_at || user.expiresAt || null,
       idToken:me.idToken || me.id_token || user.idToken || null,
-      sessionCookie:me.sessionCookie || me.session_cookie || null
+      sessionCookie:typeof token === 'string' && token.startsWith('cookie:') ? token.slice(7)
+        : me.sessionCookie || me.session_cookie || null
     }
   }
 }
@@ -108,19 +110,77 @@ async function rememberAccount(core,token) {
   applyCore(core)
   return account
 }
+function accountCredential(account) {
+  if (account?.tokens?.accessToken) return account.tokens.accessToken
+  if (account?.tokens?.sessionCookie) return 'cookie:' + account.tokens.sessionCookie
+  return null
+}
 function signedIn() {
-  return !!(accounts?.active()?.tokens?.accessToken || store.token() || sessionToken)
+  return !!(accountCredential(accounts?.active()) || store.token() || sessionToken)
 }
 async function restoreShared() {
   const active = accounts.active()
-  if (!active?.tokens?.accessToken) {
+  const credential = accountCredential(active)
+  if (!credential) {
     if (!store.token()) sessionToken = null
     return false
   }
-  sessionToken = active.tokens.accessToken
+  sessionToken = credential
   applyCore(active.coreUrl || active.baseUrl)
   loginError = false
   return true
+}
+function publicQr() {
+  if (!qrSession) return null
+  return {mode:qrSession.mode,svg:qrSession.svg,expiresAt:qrSession.expiresAt,core:qrSession.core}
+}
+function stopQr() {
+  clearTimeout(qrTimer)
+  qrTimer = null
+  qrSession = null
+}
+function expiryOf(result) {
+  if (result.expiresAt || result.expires_at) return Date.parse(result.expiresAt || result.expires_at) || Date.now() + 120000
+  const seconds = Number(result.expiresIn || result.expires_in || 120)
+  return Date.now() + (Number.isFinite(seconds) ? seconds : 120) * 1000
+}
+async function finishQrLogin(core,token) {
+  stopQr()
+  await rememberAccount(core,token)
+  try { return await register({...store.current,core},token,'account') }
+  catch (err) {
+    if (err.message === 'invalid') { publish('setup'); return }
+    throw err
+  }
+}
+async function pollQr() {
+  const current = qrSession
+  if (!current || current.mode !== 'approve') return
+  if (Date.now() >= current.expiresAt) {
+    stopQr()
+    loginError = true
+    publish()
+    return
+  }
+  try {
+    const status = await coreFor(current.core).qrStatus(current.challengeId,current.pollToken)
+    if (qrSession !== current) return
+    if (status.status === 'approved') {
+      const token = status.token || status.accessToken || status.access_token
+      if (!token) throw Error('token')
+      await finishQrLogin(current.core,token)
+      return
+    }
+    if (['denied','expired','rejected'].includes(status.status)) {
+      stopQr()
+      loginError = true
+      publish()
+      return
+    }
+  } catch {
+    if (qrSession !== current) return
+  }
+  qrTimer = setTimeout(()=>{ pollQr().catch(()=>{}) },1500)
 }
 async function dropNodeSession() {
   auth.pending = null
@@ -130,7 +190,7 @@ async function dropNodeSession() {
   store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
 }
 async function adoptAccount(account) {
-  sessionToken = account?.tokens?.accessToken || null
+  sessionToken = accountCredential(account)
   if (account) applyCore(account.coreUrl || account.baseUrl)
   await dropNodeSession()
   if (!sessionToken) return
@@ -155,7 +215,7 @@ function state() {
     canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
     signedIn:signed,login:!signed || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
-    accounts:shared.accounts,activeAccount:shared.active}
+    accounts:shared.accounts,activeAccount:shared.active,qr:publicQr()}
 }
 async function refreshLicense() {
   const token = store.token()
@@ -309,6 +369,7 @@ async function execute(action,value) {
         store.save()
         await coreFor(core).discover()
         loginError = false
+        stopQr()
         await shell.openExternal(auth.begin({...store.current,core}))
         publish()
         return
@@ -318,6 +379,67 @@ async function execute(action,value) {
         throw err
       }
     }
+    case 'signInPassword': {
+      try {
+        const core = normalizeBlastoUrl(value?.core)
+        const username = String(value?.username || '').trim()
+        const password = String(value?.password || '')
+        if (!username || !password) throw Error('invalid')
+        store.data.lastBlastoUrl = core
+        store.save()
+        const token = await coreFor(core).passwordLogin(username,password)
+        loginError = false
+        stopQr()
+        await rememberAccount(core,token)
+        try { return await register({...store.current,core},token,'account') }
+        catch (err) {
+          if (err.message === 'invalid') { publish('setup'); return }
+          throw err
+        }
+      } catch (err) {
+        loginError = true
+        publish()
+        throw err
+      }
+    }
+    case 'startQrLogin': {
+      try {
+        const core = normalizeBlastoUrl(value)
+        store.data.lastBlastoUrl = core
+        store.save()
+        const created = await coreFor(core).qrCreate('approve')
+        const challengeId = created.challengeId || created.challenge_id || created.challenge
+        const pollToken = created.pollToken || created.poll_token
+        if (!challengeId || !pollToken) throw Error('response')
+        const payload = approvePayload(core,challengeId)
+        stopQr()
+        qrSession = {mode:'approve',core,challengeId,pollToken,svg:svg(payload),expiresAt:expiryOf(created)}
+        loginError = false
+        publish()
+        pollQr().catch(()=>{})
+        return publicQr()
+      } catch (err) {
+        loginError = true
+        publish()
+        throw err
+      }
+    }
+    case 'startQrLink': {
+      if (!signedIn()) throw Error('needsToken')
+      const core = normalizeBlastoUrl(store.current.core || store.data.lastBlastoUrl)
+      const created = await coreFor(core).qrCreate('link', sessionToken || accountCredential(accounts.active()) || store.token())
+      const code = created.code || created.linkCode || created.link_code
+      if (!code) throw Error('response')
+      const payload = linkPayload(core,code)
+      stopQr()
+      qrSession = {mode:'link',core,svg:svg(payload),expiresAt:expiryOf(created)}
+      publish()
+      return publicQr()
+    }
+    case 'cancelQr':
+      stopQr()
+      publish()
+      return
     case 'addAccount':
       addingAccount = true
       loginError = false
@@ -335,6 +457,7 @@ async function execute(action,value) {
       return
     }
     case 'signOutAccount': {
+      stopQr()
       const next = accounts.signOut()
       sessionToken = null
       await dropNodeSession()
@@ -343,6 +466,7 @@ async function execute(action,value) {
       return
     }
     case 'signOutAll':
+      stopQr()
       accounts.signOutAll()
       sessionToken = null
       addingAccount = false
@@ -504,7 +628,7 @@ async function syncShared() {
     const before = sessionToken
     const restored = await restoreShared()
     const active = accounts.active()
-    if (restored && active?.tokens?.accessToken && active.tokens.accessToken !== before) {
+    if (restored && accountCredential(active) && accountCredential(active) !== before) {
       await adoptAccount(active)
     } else if (!restored && before) {
       sessionToken = null

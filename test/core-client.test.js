@@ -89,6 +89,36 @@ test('license status is optional and keeps a paused license', async () => {
     Response.json({valid:false,status:'suspended_unpaid',mode:'online'}))
   assert.deepEqual(await unpaid.licenseStatus('node'), {valid:false,status:'suspended_unpaid',mode:'online'})
 })
+test('QR create and status use the canonical v1 routes', async () => {
+  const calls = []
+  const c = new CoreClient('https://core.example.org', async (url, options) => {
+    calls.push([url, options.method, options.headers, options.body && JSON.parse(options.body)])
+    if (url.endsWith('/api/auth/qr/create')) return Response.json({challengeId:'ch1',pollToken:'poll',expiresIn:90})
+    return Response.json({status:'pending'})
+  })
+  assert.deepEqual(await c.qrCreate('approve'), {challengeId:'ch1',pollToken:'poll',expiresIn:90})
+  assert.deepEqual(await c.qrStatus('ch1','poll'), {status:'pending'})
+  assert.equal(calls[0][0], 'https://core.example.org/api/auth/qr/create')
+  assert.equal(calls[0][1], 'POST')
+  assert.deepEqual(calls[0][3], {mode:'approve'})
+  assert.equal(calls[1][0], 'https://core.example.org/api/auth/qr/status?challengeId=ch1')
+  assert.equal(calls[1][1], 'GET')
+  assert.equal(calls[1][2]['X-QR-Poll-Token'], 'poll')
+})
+test('password login keeps a session cookie when Core returns no token', async () => {
+  const c = new CoreClient('https://core.example.org', async (url, options) => {
+    assert.equal(url, 'https://core.example.org/auth/login')
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), {username:'chris',password:'secret'})
+    return new Response('', {status:302, headers:{'set-cookie':'blasto_core=abc; HttpOnly'}})
+  })
+  assert.equal(await c.passwordLogin('chris','secret'), 'cookie:blasto_core=abc')
+  const me = new CoreClient('https://core.example.org', async (_url, options) => {
+    assert.equal(options.headers.Cookie, 'blasto_core=abc')
+    return Response.json({authenticated:true,login:'chris'})
+  })
+  assert.equal((await me.me('cookie:blasto_core=abc')).login, 'chris')
+})
 test('maps claimed machine and daily free limit errors', async () => {
   const claimed = new CoreClient('https://example.org', async () =>
     Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))

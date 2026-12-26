@@ -109,6 +109,7 @@ function localRequest(dir,url,options) {
     const req = require('node:https').request(url,{method,headers,signal,family:4,
       lookup:(_host,_opts,cb)=>cb(null,'127.0.0.1',4),ca:fs.readFileSync(path.join(dir,'root.crt'))},res=>{
       resolve({ok:res.statusCode>=200 && res.statusCode<300,status:res.statusCode,
+        headers:{get:name=>res.headers[name.toLowerCase()],getSetCookie:()=>[].concat(res.headers['set-cookie']||[])},
         json:async()=>JSON.parse(await require('node:stream/consumers').text(res))})
     })
     req.on('error',reject)

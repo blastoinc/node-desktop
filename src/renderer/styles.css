@@ -172,7 +172,13 @@ article p{color:var(--blasto-ink)}
 .login-card h1{margin:8px 0}
 .login-card p{margin:0 0 18px}
 .login-card label{text-align:left}
-.login-card .primary,.login-card #retryLogin,.login-card #loginTest,.login-card #cancelAddAccount{width:100%;margin-top:8px}
+.login-card .primary,.login-card #retryLogin,.login-card #loginTest,.login-card #cancelAddAccount,.login-card #signInQr,.login-card #refreshQr,.login-card #cancelQr,.login-card #passwordLogin button{width:100%;margin-top:8px}
+.qr-overlay{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,19,24,.45);z-index:20}
+.qr-overlay[hidden]{display:none}
+.qr-panel{width:min(360px,calc(100vw - 32px));padding:24px;border-radius:var(--blasto-radius-md);background:var(--blasto-surface);color:var(--blasto-ink);box-shadow:var(--blasto-shadow-raised);text-align:center}
+.qr-image{display:grid;place-items:center;margin:8px 0}
+.qr-image svg{width:220px;height:220px;background:#fff;border-radius:12px}
+.qr-panel button{width:100%;margin-top:8px}
 .login-card details{margin-top:18px;text-align:left;padding:12px;border:1px solid var(--blasto-line);border-radius:var(--blasto-radius-card);background:var(--blasto-surface-alt)}
 .login-card summary{cursor:pointer;font-weight:600;color:var(--blasto-ink)}
 .account-switcher{position:relative}

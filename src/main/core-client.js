@@ -15,6 +15,16 @@ function normalizeBlastoUrl(input) {
   return normalizeUrl(withProtocol)
 }
 
+function cookieFrom(res) {
+  const raw = typeof res.headers?.getSetCookie === 'function' ? res.headers.getSetCookie()
+    : [res.headers?.get?.('set-cookie') || res.headers?.['set-cookie']].flat().filter(Boolean)
+  for (const line of raw) {
+    const part = String(line).split(';')[0]
+    if (/^blasto_core=/.test(part)) return part
+  }
+  return ''
+}
+
 function httpsUrl(value) {
   try {
     const url = new URL(value)
@@ -54,12 +64,17 @@ class CoreClient {
     this.request = request
     this.readHash = readHash
   }
-  async call(path, token, data) {
+  credentialHeaders(token) {
     const headers = {Accept:'application/json'}
-    if (token) headers.Authorization = 'Bearer ' + token
+    if (typeof token === 'string' && token.startsWith('cookie:')) headers.Cookie = token.slice(7)
+    else if (token) headers.Authorization = 'Bearer ' + token
+    return headers
+  }
+  async call(path, token, data, extra = {}) {
+    const headers = {...this.credentialHeaders(token),...extra}
     if (data) headers['Content-Type'] = 'application/json'
-    const res = await this.request(this.base + '/api/' + path, {
-      method:data ? 'POST':'GET', headers, body:JSON.stringify(data),
+    const res = await this.request(this.base + (path.startsWith('/auth/') ? path : '/api/' + path), {
+      method:data ? 'POST':'GET', headers, body:data ? JSON.stringify(data) : undefined,
       redirect:'error', signal:AbortSignal.timeout(12000)
     })
     if (!res.ok) {
@@ -84,6 +99,24 @@ class CoreClient {
   }
   me(token) { return this.call('auth/me',token) }
   mint(token,role) { return this.call('nodes/tokens',token,{role}) }
+  qrCreate(mode,token) { return this.call('auth/qr/create',token || null,{mode}) }
+  qrStatus(challengeId,pollToken) {
+    return this.call('auth/qr/status?challengeId='+encodeURIComponent(challengeId),null,undefined,{'X-QR-Poll-Token':pollToken})
+  }
+  async passwordLogin(username,password) {
+    const headers = {Accept:'application/json','Content-Type':'application/json'}
+    const res = await this.request(this.base + '/auth/login', {
+      method:'POST', headers, body:JSON.stringify({username,password}),
+      redirect:'manual', signal:AbortSignal.timeout(12000)
+    })
+    if (!res.ok && res.status !== 302 && res.status !== 303) throw Error(String(res.status || '401'))
+    const cookie = cookieFrom(res)
+    const body = await res.json().catch(()=>({}))
+    const token = body.token || body.accessToken || body.access_token
+    if (token) return token
+    if (cookie) return 'cookie:' + cookie
+    throw Error('token')
+  }
   async licenseStatus(token) {
     try { return await this.call('license/status',token) }
     catch (err) {
@@ -109,4 +142,4 @@ class CoreClient {
   revoke(token,id) { return this.call('nodes/'+encodeURIComponent(id)+'/revoke',token,{}) }
   ask(token,data) { return this.call('help/ask',token,data) }
 }
-module.exports = {CoreClient,normalizeUrl,normalizeBlastoUrl,httpsUrl}
+module.exports = {CoreClient,normalizeUrl,normalizeBlastoUrl,httpsUrl,cookieFrom}

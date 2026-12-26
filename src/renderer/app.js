@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
-let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false
+let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false,qrTick
 const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
 function element(tag,text) {
   const el = document.createElement(tag)
@@ -80,6 +80,7 @@ function renderAccounts() {
   $('retryLogin').hidden = !data.loginError
   $('cancelAddAccount').hidden = !data.addingAccount
   if (showLogin && !$('blastoUrl').value) $('blastoUrl').value = data.lastBlastoUrl || data.profile.core || ''
+  renderQr()
   if (!signedIn) { closeAccountMenu(); return }
   const active = data.activeAccount || {}
   $('accountAvatar').textContent = initials(active)
@@ -98,6 +99,27 @@ function renderAccounts() {
     return button
   }))
   $('signOutAll').hidden = (data.accounts || []).length < 2
+}
+function renderQr() {
+  const qr = data?.qr
+  $('qrPanel').hidden = !qr
+  if (!qr) {
+    $('qrImage').replaceChildren()
+    $('qrCountdown').textContent = ''
+    clearInterval(qrTick)
+    qrTick = null
+    return
+  }
+  if ($('qrImage').dataset.svg !== qr.svg) {
+    $('qrImage').dataset.svg = qr.svg
+    $('qrImage').innerHTML = qr.svg
+  }
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((qr.expiresAt - Date.now()) / 1000))
+    $('qrCountdown').textContent = t.qrExpires.replace('{seconds}', String(seconds))
+  }
+  tick()
+  if (!qrTick) qrTick = setInterval(tick, 1000)
 }
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
@@ -286,8 +308,39 @@ click('test',async()=>{
   }
 })
 click('browser',()=>call('browser',profile()))
-click('signInCore', startLogin)
+$('loginForm').onsubmit = handle(async event=>{
+  event.preventDefault()
+  await startLogin()
+})
 click('retryLogin', startLogin)
+click('signInQr', async()=>{
+  feedback('loginStatus', t.waiting, 'queued')
+  try {
+    await call('startQrLogin', loginUrl())
+    feedback('loginStatus', '', '')
+  } catch (err) {
+    feedback('loginStatus', err.message || t.loginFailed, 'error')
+    $('retryLogin').hidden = false
+    throw err
+  }
+})
+$('passwordLogin').onsubmit = handle(async event=>{
+  event.preventDefault()
+  feedback('loginStatus', t.waiting, 'queued')
+  const username = $('username').value.trim()
+  const password = $('password').value
+  try {
+    await call('signInPassword', {core:loginUrl(), username, password})
+    $('password').value = ''
+    feedback('loginStatus', '', '')
+  } catch (err) {
+    feedback('loginStatus', err.message || t.loginFailed, 'error')
+    $('retryLogin').hidden = false
+    throw err
+  }
+})
+click('refreshQr', ()=> data?.qr?.mode === 'link' ? call('startQrLink') : call('startQrLogin', loginUrl() || data.lastBlastoUrl))
+click('cancelQr', ()=>call('cancelQr'))
 click('loginTest', async()=>{
   feedback('loginStatus', t.waiting, 'queued')
   try {
@@ -307,6 +360,7 @@ $('accountButton').onclick = event => {
   $('accountButton').setAttribute('aria-expanded', accountMenuOpen ? 'true' : 'false')
 }
 click('addAccount', ()=>{ closeAccountMenu(); return call('addAccount') })
+click('linkDevice', ()=>{ closeAccountMenu(); return call('startQrLink') })
 click('signOut', ()=>{ closeAccountMenu(); return call('signOutAccount') })
 click('signOutAll', ()=>{ closeAccountMenu(); return call('signOutAll') })
 document.addEventListener('pointerdown', event => {
@@ -363,7 +417,7 @@ async function read(id) {
   else $('article').textContent = t.empty
 }
 $('search').oninput = handle(()=>read())
-document.querySelector('form').onsubmit = handle(async event=>{
+document.querySelector('#chat form').onsubmit = handle(async event=>{
   event.preventDefault()
   const question = $('question').value.trim()
   if (!question) return
