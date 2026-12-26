@@ -64,6 +64,15 @@ class Store {
     this.data.role = role
     this.save()
   }
+  /** Saves a model server found on this computer, unless the person already chose one. */
+  useDetected({role,backend,endpoint}) {
+    const p = this.data.profiles.model_server
+    const initial = profile('model_server')
+    if (role !== 'model_server' || !backend || this.token(role)) return
+    if (p.backend !== initial.backend || p.endpoint !== initial.endpoint) return
+    Object.assign(p,{backend,endpoint})
+    this.save()
+  }
   token(role=this.data.role) {
     const {sealed} = this.data
     const p = this.data.profiles[role]

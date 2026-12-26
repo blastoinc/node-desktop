@@ -52,6 +52,7 @@ test('only the latest sign-in attempt can finish',async()=>{
   assert.deepEqual([stopped,commands],[0,[]])
   receive(link())
   assert.deepEqual([stopped,commands],[1,[['callback',1]]])
+  assert.match(between("case 'signInPassword': {","case 'startQrLogin'"),/^\s*auth\.pending = null/)
   assert.match(between("case 'switchAccount': {","case 'signOutAccount'"),/^\s*stopQr\(\)/)
   assert.match(between("case 'cancelAddAccount':","case 'switchAccount'"),/stopQr\(\)/)
   assert.match(between('async function rememberAccount(','async function endSessions'),/auth\.pending = null/)

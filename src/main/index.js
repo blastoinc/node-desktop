@@ -472,6 +472,7 @@ async function execute(action,value) {
       }
     }
     case 'signInPassword': {
+      auth.pending = null
       try {
         const core = normalizeBlastoUrl(value?.core)
         const username = String(value?.username || '').trim()
@@ -668,6 +669,8 @@ async function dispatch(action,value,wait) {
     case 'detectRole': {
       const result = await detectRole()
       detectedRole = result.role
+      // A sign-in registers the saved profile, so it needs the model server that was found.
+      store.useDetected(result)
       publish()
       return result
     }

@@ -174,3 +174,27 @@ test('Node saves its own account beside one that another app saved',t=>{
   assert.equal(kept.find(account=>account.id===id).clientId,'forge')
   assert.equal(kept.length,2)
 })
+
+test('a key file that another app is still writing is waited for',t=>{
+  const dir = temp(t)
+  const file = path.join(dir,'shared-accounts.key')
+  fs.writeFileSync(file,'')
+  const key = randomBytes(32)
+  const writer = require('node:child_process').spawn(process.execPath,
+    ['-e',"setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],Buffer.from(process.argv[2],'hex')),100)",file,key.toString('hex')])
+  t.after(()=>writer.kill())
+  assert.deepEqual(new SharedAccounts(path.join(dir,'shared-accounts.json')).key,key)
+})
+
+test('a detected model server is saved unless the person chose one',t=>{
+  const {Store} = require('../src/main/store')
+  const store = new Store(temp(t),null)
+  const found = {role:'model_server',backend:'vllm',endpoint:'http://127.0.0.1:8000'}
+  const model = ()=>[store.data.profiles.model_server.backend,store.data.profiles.model_server.endpoint]
+  store.useDetected({role:'worker'})
+  assert.deepEqual(model(),['ollama','http://127.0.0.1:11434'])
+  store.useDetected(found)
+  assert.deepEqual(model(),['vllm','http://127.0.0.1:8000'])
+  store.useDetected({...found,backend:'llamacpp',endpoint:'http://127.0.0.1:8080'})
+  assert.deepEqual(model(),['vllm','http://127.0.0.1:8000'])
+})

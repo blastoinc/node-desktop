@@ -127,7 +127,13 @@ class SharedAccounts {
       if (err.code !== 'EEXIST') throw err
     }
     try { fs.chmodSync(this.keyFile,0o600) } catch {}
-    const key = fs.readFileSync(this.keyFile)
+    // Another Blasto app that starts for the first time may have created the file but not filled it yet.
+    const started = Date.now()
+    let key = fs.readFileSync(this.keyFile)
+    while (key.length < 32 && Date.now() - started < 5000) {
+      sleep(20)
+      key = fs.readFileSync(this.keyFile)
+    }
     if (key.length !== 32) throw Error('shared-accounts.key')
     return key
   }
