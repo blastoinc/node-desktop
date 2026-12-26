@@ -34,7 +34,6 @@
   }
 
   function renderInline(escaped, slots) {
-    const owned = !slots
     slots = slots || []
     const hold = html => {
       const key = '\u0000' + slots.length + '\u0000'
@@ -66,7 +65,7 @@
     text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner, slots) + '</strong>'))
     text = text.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
     text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
-    return owned ? text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)]) : text
+    return text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)])
   }
 
   function splitRow(line) {
