@@ -1,6 +1,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {Turns,linkSource,signedInProfile} = require('../src/main/account-flow')
+const {
+  Turns,linkSource,signedInProfile,nodeCredential,personKey,accountForNode,ownsNode
+} = require('../src/main/account-flow')
 
 test('an approved sign-in waits for a sign-out, and a second action is refused',async()=>{
   const turns = new Turns()
@@ -41,4 +43,25 @@ test('a browser sign-in does not bring back the previous local worker',()=>{
   assert.equal(profile.localPort,undefined)
   assert.equal(profile.workspace,'/work')
   assert.equal(profile.core,'https://core.example.org')
+})
+test('an account from another Blasto app needs one sign-in before it can register a node',()=>{
+  const core = 'https://core.example.org'
+  const pulse = {id:'https://pulse.example.org|Ada@example.org',coreUrl:core,email:'Ada@example.org',clientId:'pulse-desktop',
+    tokens:{accessToken:'pulse-token'}}
+  const node = {id:core + '|ada@example.org',coreUrl:core,email:'ada@example.org',tokens:{sessionCookie:'blasto_core=abc'}}
+  const grace = {id:core + '|grace@example.org',coreUrl:core,email:'grace@example.org',tokens:{sessionCookie:'blasto_core=def'}}
+  assert.equal(nodeCredential(pulse),null)
+  assert.equal(nodeCredential(node),'cookie:blasto_core=abc')
+  assert.equal(accountForNode([pulse,grace],pulse),pulse)
+  assert.equal(accountForNode([pulse,grace,node],pulse),node)
+  assert.equal(accountForNode([pulse,grace,node],grace),grace)
+  assert.equal(accountForNode([],null),null)
+  // The other app's token may still link a device on its own Core.
+  assert.deepEqual(linkSource(pulse,{core},undefined),{core,credential:'pulse-token'})
+  // The registered node belongs to the person, not to the app that signed them in.
+  assert.equal(personKey(pulse),personKey(node))
+  assert.equal(ownsNode(personKey(node),pulse),true)
+  assert.equal(ownsNode(core + '|Ada@example.org',node),true)
+  assert.equal(ownsNode(personKey(node),grace),false)
+  assert.equal(ownsNode(personKey(node),null),false)
 })

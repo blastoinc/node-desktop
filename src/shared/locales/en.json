@@ -35,6 +35,7 @@
   "signOutUnconfirmed": "You are signed out here, but Blasto Core did not confirm it. Sign out in Blasto Core to finish.",
   "accounts": "Accounts",
   "accountMenu": "Account",
+  "otherApp": "{account} is signed in through another Blasto app. Sign in once here to use this account in Node.",
   "loginFailed": "Could not connect or sign in. Check the Blasto URL and try again.",
   "cancelAddAccount": "Cancel",
   "seePlans": "See plans",

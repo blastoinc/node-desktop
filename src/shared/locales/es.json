@@ -35,6 +35,7 @@
   "signOutUnconfirmed": "Su sesión se cerró aquí, pero Blasto Core no lo confirmó. Cierre la sesión en Blasto Core para terminar.",
   "accounts": "Cuentas",
   "accountMenu": "Cuenta",
+  "otherApp": "{account} inició sesión en otra aplicación de Blasto. Inicie sesión aquí una vez para usar esta cuenta en Node.",
   "loginFailed": "No se pudo conectar o iniciar sesión. Revise la URL de Blasto e inténtelo de nuevo.",
   "cancelAddAccount": "Cancelar",
   "seePlans": "Ver planes",

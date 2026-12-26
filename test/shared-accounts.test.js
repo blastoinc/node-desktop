@@ -158,3 +158,16 @@ test('fields and times saved by other Blasto apps are understood and kept',t=>{
   assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).accounts[0].clientId,'vibe-desktop')
   assert.deepEqual(store.signOutAll().map(account=>account.tokens.accessToken),['one','two'])
 })
+
+test('Node saves its own account beside one that another app saved',t=>{
+  const store = new SharedAccounts(path.join(temp(t),'shared-accounts.json'))
+  const core = 'https://core.example.org'
+  const id = accountId(core,'ada@example.org')
+  assert.equal(store.freeId(id,'other'),id)
+  store.upsert({id,baseUrl:core,coreUrl:core,email:'ada@example.org',tokens:{sessionCookie:'blasto_core=abc'}})
+  assert.equal(store.freeId(id,'other'),id)
+  const raw = JSON.parse(fs.readFileSync(store.file,'utf8'))
+  raw.accounts[0].clientId = 'forge'
+  fs.writeFileSync(store.file,JSON.stringify(raw))
+  assert.equal(store.freeId(id,'other'),'other')
+})

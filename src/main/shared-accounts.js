@@ -218,6 +218,12 @@ class SharedAccounts {
     return this.pickActive()
   }
 
+  // Another app's account can already use this person's ID. Node keeps its own beside it, so both keep working.
+  freeId(id,other) {
+    this.reload()
+    return this.data.accounts.some(account => account.id === id && account.clientId) ? other : id
+  }
+
   publicState() {
     this.reload()
     const active = this.pickActive()

@@ -82,12 +82,18 @@ function renderAccounts() {
   const showLogin = !!data.login
   document.body.classList.toggle('signed-out', showLogin)
   $('login').hidden = !showLogin
-  $('accountSwitcher').hidden = !signedIn
+  // Someone signed in through another Blasto app can still switch back or sign out here.
+  const known = signedIn || !!data.activeAccount
+  $('accountSwitcher').hidden = !known
+  const waiting = showLogin && data.otherApp && !data.addingAccount
+  $('otherApp').hidden = !waiting
+  $('otherApp').textContent = waiting
+    ? t.otherApp.replace('{account}',()=>data.activeAccount?.email || data.activeAccount?.displayName || '') : ''
   $('retryLogin').hidden = !data.loginError
   $('cancelAddAccount').hidden = !data.addingAccount
   if (showLogin && !$('blastoUrl').value) $('blastoUrl').value = data.lastBlastoUrl || data.profile.core || ''
   renderQr()
-  if (!signedIn) { closeAccountMenu(); return }
+  if (!known) { closeAccountMenu(); return }
   const active = data.activeAccount || {}
   $('accountAvatar').textContent = initials(active)
   $('accountButton').setAttribute('aria-label', t.accountMenu)

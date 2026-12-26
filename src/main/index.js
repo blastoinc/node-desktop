@@ -6,7 +6,9 @@ const {CoreClient,normalizeUrl,normalizeBlastoUrl,linkCode} = require('./core-cl
 const {SharedAccounts,accountId} = require('./shared-accounts')
 const {svg,approvePayload,linkPayload} = require('./qr')
 const {Auth,mint} = require('./auth')
-const {Turns,accountCredential,linkSource,signedInProfile} = require('./account-flow')
+const {
+  Turns,accountCredential,nodeCredential,personKey,accountForNode,ownsNode,linkSource,signedInProfile
+} = require('./account-flow')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
 const {detect,detectRole,probe,defaults} = require('./backend-probe')
@@ -117,7 +119,8 @@ async function rememberAccount(core,token) {
   const me = await coreFor(core).me(token)
   if (me.authenticated === false) throw Error('401')
   if (anyNodeToken()) await dropNodeSession()
-  const account = accounts.upsert(identityFrom(me,token,core))
+  const identity = identityFrom(me,token,core)
+  const account = accounts.upsert({...identity,id:accounts.freeId(identity.id,accountId(core,'node:' + identity.subject))})
   sessionToken = token
   loginError = false
   addingAccount = false
@@ -131,17 +134,21 @@ async function endSessions(list) {
   }))
   return results.every(Boolean)
 }
+// Another Blasto app may have made its own account active. Node then uses the one it saved for the same person.
+function currentAccount() {
+  const active = accounts?.active()
+  return active ? accountForNode(accounts.data.accounts,active) : null
+}
 function signedIn() {
-  return !!(accountCredential(accounts?.active()) || store.token() || sessionToken)
+  return !!(nodeCredential(currentAccount()) || store.token() || sessionToken)
 }
 function nodeAccountId() {
-  return accounts?.active()?.id || ''
+  return personKey(accounts?.active())
 }
 function nodeCredentialsMatch() {
-  const active = nodeAccountId()
   // Tokens saved before owners were recorded have none, and stay with the first account seen here.
   if (!anyNodeToken() || !store.data.nodeAccountId) return true
-  return store.data.nodeAccountId === active
+  return ownsNode(store.data.nodeAccountId,accounts?.active())
 }
 async function reconcileNodeAccount() {
   if (nodeCredentialsMatch()) {
@@ -155,9 +162,11 @@ async function reconcileNodeAccount() {
   return true
 }
 async function restoreShared() {
-  const active = accounts.active()
-  const credential = accountCredential(active)
+  const active = currentAccount()
+  const credential = nodeCredential(active)
   if (!credential) {
+    // Another app signed this person in, so the sign-in screen starts with their Core.
+    if (active) applyCore(active.coreUrl || active.baseUrl)
     if (!store.token()) sessionToken = null
     return false
   }
@@ -258,7 +267,7 @@ async function dropNodeSession() {
   store.save()
 }
 async function adoptAccount(account) {
-  sessionToken = accountCredential(account)
+  sessionToken = nodeCredential(account)
   await dropNodeSession()
   if (account) applyCore(account.coreUrl || account.baseUrl)
   if (!sessionToken) return
@@ -270,6 +279,7 @@ function state() {
   const {status,metrics,last} = runtime
   const shared = accounts ? accounts.publicState() : {accounts:[],active:null,activeAccountId:null}
   const signed = signedIn()
+  const current = currentAccount()
   return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
@@ -277,7 +287,7 @@ function state() {
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
     // A registered role stays reachable without an account, so the role buttons remain on screen.
     signedIn:signed,login:!signed && !anyNodeToken() || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
-    accounts:shared.accounts,activeAccount:shared.active,qr:publicQr()}
+    accounts:shared.accounts,activeAccount:shared.active,otherApp:!!current && !nodeCredential(current),qr:publicQr()}
 }
 async function refreshLicense() {
   const token = store.token()
@@ -489,7 +499,7 @@ async function execute(action,value) {
       }
     }
     case 'startQrLink': {
-      const source = linkSource(accounts.active(),p,token)
+      const source = linkSource(currentAccount(),p,token)
       if (!source) throw Error('needsToken')
       const core = normalizeBlastoUrl(source.core)
       const created = await coreFor(core).qrCreate('link',source.credential)
@@ -516,18 +526,21 @@ async function execute(action,value) {
       publish()
       return
     case 'switchAccount': {
-      const account = accounts.activate(value)
-      await adoptAccount(account)
+      accounts.activate(value)
+      await adoptAccount(currentAccount())
       publish(store.token() ? 'dashboard' : 'setup')
       return
     }
     case 'signOutAccount': {
       stopQr()
-      const leaving = accounts.active()
-      const next = accounts.signOut(leaving?.id)
+      // One person can have an account from another app and one from Node. Signing out ends both.
+      const active = accounts.active()
+      const leaving = [...new Set([active,accountForNode(accounts.data.accounts,active)])].filter(Boolean)
+      for (const account of leaving) accounts.signOut(account.id)
+      const next = currentAccount()
       sessionToken = null
       await dropNodeSession()
-      const ending = endSessions(leaving ? [leaving] : [])
+      const ending = endSessions(leaving)
       if (next) await adoptAccount(next)
       const confirmed = await ending
       publish(next ? (store.token() ? 'dashboard' : 'setup') : undefined,confirmed ? undefined : 'signOutUnconfirmed')
@@ -663,7 +676,7 @@ async function ready() {
   accounts = new SharedAccounts()
   await restoreShared()
   await reconcileNodeAccount()
-  if (sessionToken && !anyNodeToken()) await adoptAccount(accounts.active())
+  if (sessionToken && !anyNodeToken()) await adoptAccount(currentAccount())
   applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
   const background = process.argv.includes('--background')
@@ -713,11 +726,13 @@ async function syncShared() {
     if (restored) {
       // A renewed credential for the same account leaves a registered node running.
       const dropped = await reconcileNodeAccount()
-      if (dropped || sessionToken !== before && !anyNodeToken()) await adoptAccount(accounts.active())
-    } else if (before) {
+      if (dropped || sessionToken !== before && !anyNodeToken()) await adoptAccount(currentAccount())
+    } else {
       sessionToken = null
-      await dropNodeSession()
-    } else if (!store.token()) sessionToken = null
+      // A registered node keeps running while the same person is signed in through another Blasto app.
+      if (accounts.active()) await reconcileNodeAccount()
+      else if (before || store.data.nodeAccountId) await dropNodeSession()
+    }
     publish()
   })
 }
