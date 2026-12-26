@@ -176,7 +176,7 @@ async function install(dir,c,confirm) {
   for (let i=0;i<60;i++) {
     try { await client.discover(); return {client,token} }
     catch (err) {
-      if (err.code==='LICENSE_SUSPENDED' || i===59) throw err
+      if (['LICENSE_SUSPENDED','machine_already_claimed','FREE_PREMIUM_LIMIT'].includes(err.code) || i===59) throw err
       await wait(1000)
     }
   }

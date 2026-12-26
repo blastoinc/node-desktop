@@ -38,3 +38,13 @@ test('revocation stops retries',async()=>{
   assert.equal(runtime.status,'error')
   assert.equal(runtime.timer,undefined)
 })
+test('daily free limit stops the node without retrying',async()=>{
+  const runtime = new Runtime(()=>{},async()=>({}))
+  await runtime.start({heartbeat:async()=>{
+    throw Object.assign(Error('freeLimit'),{code:'FREE_PREMIUM_LIMIT'})
+  }},profile,'token')
+  assert.equal(runtime.status,'error')
+  assert.equal(runtime.free.code,'FREE_PREMIUM_LIMIT')
+  assert.equal(runtime.timer,undefined)
+  assert.equal(runtime.logs.at(-1).key,'freeLimit')
+})

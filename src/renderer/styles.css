@@ -162,8 +162,8 @@ article p{color:var(--blasto-ink)}
 #localStack{margin-bottom:20px;padding:14px;border:1px solid var(--blasto-line);border-radius:var(--blasto-radius-card);background:var(--blasto-surface-alt)}
 #localStack summary{cursor:pointer;font-weight:600}
 #localStack label{display:block;margin:12px 0}
-#billing{border:2px solid var(--blasto-warning);background:var(--blasto-warning-bg)}
-#billing p{color:var(--blasto-warning-text)}
+#billing,#freeLimit{border:2px solid var(--blasto-warning);background:var(--blasto-warning-bg)}
+#billing p,#freeLimit p{color:var(--blasto-warning-text)}
 #hero{background:var(--blasto-hero-gradient)}
 .brand-bar{height:4px;border-radius:var(--blasto-radius-pill);background:var(--blasto-gradient-brand);margin:0 0 8px}
 @media(max-width:930px){

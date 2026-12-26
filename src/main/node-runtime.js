@@ -25,6 +25,12 @@ class Runtime {
     this.status = "billingLocked"
     this.log("billingLocked","error")
   }
+  hold(error) {
+    this.free = error
+    this.stop()
+    this.status = 'error'
+    this.log(error.message,'error')
+  }
   stop() {
     this.executor?.stop()
     this.executor = null
@@ -57,6 +63,7 @@ class Runtime {
         delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
         executor?.start()
         this.billing = null
+        this.free = null
         this.last = Date.now()
         this.status = 'connected'
         this.log('heartbeat')
@@ -66,6 +73,10 @@ class Runtime {
         executor?.stop()
         if (err.code === "LICENSE_SUSPENDED") {
           this.lock(err)
+          return
+        }
+        if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
+          this.hold(err)
           return
         }
         this.status = 'error'

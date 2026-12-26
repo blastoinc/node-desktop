@@ -13,6 +13,14 @@ test('catalogs match, including repeated substitutions',()=>{
     assert.deepEqual(placeholders(en[key]),placeholders(es[key]),key)
   }
   for (const [,key] of html.matchAll(/data-t="([^"]+)"/g)) assert.ok(en[key],key)
+  assert.equal(en.machineClaimed,'This computer already used Blasto Free with another account. Sign in to that account, or upgrade to keep going.')
+  assert.equal(en.freeLimit,"You reached today's free limit. It resets at midnight UTC. Upgrade to keep going.")
+  assert.equal(en.signIn,'Sign in')
+  assert.equal(en.seePlans,'See plans')
+  assert.match(html,/id="freeSignIn"/)
+  assert.match(html,/id="seePlans"/)
+  assert.doesNotMatch(en.machineClaimed + en.freeLimit,/—/)
+  assert.doesNotMatch(JSON.stringify(en),/Blasto Node is free/i)
 })
 test('seven translated guides with identical IDs',()=>{
   assert.equal(new Set(guides.en.map(d=>d.id)).size,7)
