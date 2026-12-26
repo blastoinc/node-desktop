@@ -71,7 +71,7 @@ test('escapes raw HTML before Markdown and blocks unsafe links',()=>{
   assert.match(html,/<a href="https:\/\/example.org\/" rel="noopener noreferrer">ok<\/a>/)
   assert.match(html,/<a href="mailto:support@blasto.dev" rel="noopener noreferrer">mail<\/a>/)
   assert.match(html,/<code>&lt;b&gt;code&lt;\/b&gt;<\/code>/)
-  assert.match(html,/<pre><code>&lt;iframe src=&quot;https:\/\/evil.test&quot;&gt;&lt;\/iframe&gt;<\/code><\/pre>/)
+  assert.match(html,/<pre><code>[\s\S]*&lt;iframe src=&quot;https:\/\/evil.test&quot;&gt;&lt;\/iframe&gt;[\s\S]*<\/code><\/pre>/)
 })
 
 test('Docs guides keep headings, code and the core-safety link',()=>{

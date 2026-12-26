@@ -102,7 +102,7 @@
   }
 
   function isBlockStart(line, next) {
-    return !line.trim() || /^```/.test(line) || /^#{1,6}\s+\S/.test(line) || /^>\s?/.test(line) ||
+    return !line.trim() || /^```/.test(line) || /^#{1,6}\s+\S/.test(line) || /^&gt;\s?/.test(line) ||
       /^[-*+]\s+\S/.test(line) || /^\d+\.\s+\S/.test(line) ||
       (line.includes('|') && next && isTableDivider(next))
   }
@@ -170,10 +170,10 @@
         html.push(renderTable(header, divider, rows))
         continue
       }
-      if (/^>\s?/.test(line)) {
+      if (/^&gt;\s?/.test(line)) {
         const quoted = []
-        while (index < lines.length && /^>\s?/.test(lines[index])) {
-          quoted.push(lines[index].replace(/^>\s?/, ''))
+        while (index < lines.length && /^&gt;\s?/.test(lines[index])) {
+          quoted.push(lines[index].replace(/^&gt;\s?/, ''))
           index++
         }
         html.push('<blockquote>' + renderBlocks(quoted.join('\n')) + '</blockquote>')
