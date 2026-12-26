@@ -153,6 +153,12 @@ function stackSettings(previous) {
   return {contents:settings.join(eol)+eol,token}
 }
 
+// The installed worker keeps its own token, so an account change can bring it back.
+function savedToken(dir) {
+  try { return fs.readFileSync(path.join(dir,'.env'),'utf8').match(/^BLASTO_NODE_TOKEN=(local\.[a-f0-9]{64})\r?$/m)?.[1] }
+  catch { return undefined }
+}
+
 async function install(dir,c,confirm) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700})
   const file = path.join(dir,'.env')
@@ -230,4 +236,4 @@ function executor(dir,p,token,onExit) {
   }
   return {start,stop}
 }
-module.exports = {config,keys,manifest,stackSettings,install,localRequest,executor,hostCommand,caddyfile}
+module.exports = {config,keys,manifest,stackSettings,savedToken,install,localRequest,executor,hostCommand,caddyfile}

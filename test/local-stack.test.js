@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const {CoreClient,normalizeUrl} = require('../src/main/core-client')
-const {config,keys,manifest,stackSettings,hostCommand,caddyfile} = require('../src/main/local-stack')
+const {config,keys,manifest,stackSettings,savedToken,hostCommand,caddyfile} = require('../src/main/local-stack')
 const {Runtime} = require('../src/main/node-runtime')
 
 test('Core accepts hosted, self-hosted and local origins',()=>{
@@ -135,4 +135,15 @@ test('suspension takes priority over health and stops execution until retry',asy
   await assert.rejects(client.me('secret'),err=>err.code===detail.code && !err.renewUrl)
   await runtime.start({heartbeat:async()=>({})},{role:'worker'},'secret')
   assert.equal(runtime.billing,null)
+})
+
+test('the installed worker token can be read back after an account change',t=>{
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  assert.equal(savedToken(dir),undefined)
+  const {contents,token} = stackSettings('EXTRA=1\r\n')
+  fs.writeFileSync(path.join(dir,'.env'),contents)
+  assert.equal(savedToken(dir),token)
+  fs.writeFileSync(path.join(dir,'.env'),'BLASTO_NODE_TOKEN=other\n')
+  assert.equal(savedToken(dir),undefined)
 })

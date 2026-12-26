@@ -95,3 +95,19 @@ test('older settings start with no bound node account',t=>{
   const store = new Store(dir)
   assert.equal(store.data.nodeAccountId,'')
 })
+test('a token can be read for any role without selecting it',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const crypto = {isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
+  const store = new Store(dir,crypto)
+  store.select('worker')
+  store.update({...store.current,core:'http://localhost:8765',node_id:'local'},'local-token')
+  store.select('model_server')
+  const reopened = new Store(dir,crypto)
+  assert.equal(reopened.token(),undefined)
+  assert.equal(reopened.token('worker'),'local-token')
+  assert.equal(reopened.data.role,'model_server')
+  reopened.data.profiles.worker.core = 'https://core.example'
+  assert.equal(new Store(dir,crypto).token('worker'),'local-token')
+  assert.equal(reopened.token('worker'),undefined)
+})

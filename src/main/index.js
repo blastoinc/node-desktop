@@ -44,11 +44,12 @@ async function installStack(value) {
     return answer.response===0
   })
   await shell.openExternal(c.tls?c.core:'http://localhost:8084')
+  delete store.data.managedWorker
   if (!c.worker) {
     if (existing.localMode) {
       delete existing.localMode
-      store.save()
     }
+    store.save()
     return
   }
   const workspace = path.join(stackDir,'workspace')
@@ -61,6 +62,8 @@ async function installStack(value) {
   runtime.stop()
   store.select('worker')
   store.update(p,token)
+  store.data.nodeAccountId = nodeAccountId()
+  store.save()
   publish('dashboard')
   await start(client,p,token)
 }
@@ -78,7 +81,8 @@ function applyNativeTheme() {
 function applyCore(url) {
   if (!url) return
   store.data.lastBlastoUrl = url
-  for (const role of ROLES) store.data.profiles[role].core = url
+  // A registered role stays on the Core that knows it, such as the one installed on this computer.
+  for (const role of ROLES) if (!store.token(role)) store.data.profiles[role].core = url
   store.save()
 }
 function identityFrom(me,token,core) {
@@ -101,16 +105,7 @@ function identityFrom(me,token,core) {
   }
 }
 function anyNodeToken() {
-  const current = store.data.role
-  try {
-    for (const role of ROLES) {
-      store.data.role = role
-      if (store.token()) return true
-    }
-    return false
-  } finally {
-    store.data.role = current
-  }
+  return ROLES.some(role=>store.token(role))
 }
 function sessionCore() {
   return accounts?.active()?.coreUrl || accounts?.active()?.baseUrl || store.data.lastBlastoUrl || store.current.core
@@ -139,19 +134,25 @@ async function endSessions(list) {
   return results.every(Boolean)
 }
 function signedIn() {
-  return !!(accountCredential(accounts?.active()) || anyNodeToken() || sessionToken)
+  return !!(accountCredential(accounts?.active()) || store.token() || sessionToken)
 }
 function nodeAccountId() {
   return accounts?.active()?.id || ''
 }
 function nodeCredentialsMatch() {
   const active = nodeAccountId()
-  if (!anyNodeToken()) return true
-  if (!active) return !store.data.nodeAccountId
+  // Tokens saved before owners were recorded have none, and stay with the first account seen here.
+  if (!anyNodeToken() || !store.data.nodeAccountId) return true
   return store.data.nodeAccountId === active
 }
 async function reconcileNodeAccount() {
-  if (nodeCredentialsMatch()) return false
+  if (nodeCredentialsMatch()) {
+    if (anyNodeToken() && nodeAccountId() && !store.data.nodeAccountId) {
+      store.data.nodeAccountId = nodeAccountId()
+      store.save()
+    }
+    return false
+  }
   await dropNodeSession()
   return true
 }
@@ -181,14 +182,25 @@ function expiryOf(result) {
   const seconds = Number(result.expiresIn || result.expires_in || 120)
   return Date.now() + (Number.isFinite(seconds) ? seconds : 120) * 1000
 }
-async function finishQrLogin(core,token) {
-  stopQr()
-  await rememberAccount(core,token)
-  try { return await register({...store.current,core},token,'account') }
-  catch (err) {
-    if (err.message === 'invalid') { publish('setup'); return }
-    throw err
-  }
+function profileReady(p) {
+  if (!p.core) return false
+  return p.role === 'worker' ? path.isAbsolute(p.workspace || '') && !!p.providers?.length
+    : p.role === 'file_server' ? path.isAbsolute(p.storage || '')
+    : !!p.backend && !!p.endpoint
+}
+// The worker installed on this computer keeps its own identity when an account signs in to its Core.
+function managedWorker(p) {
+  const saved = store.data.managedWorker
+  if (p.role !== 'worker' || !saved || saved.core !== p.core) return null
+  const token = stack.savedToken(stackDir)
+  return token ? {profile:{...p,...saved,node_id:'local'},token} : null
+}
+// A profile that still needs its folder or providers goes to setup without registering a node.
+async function registerAccount(p,token) {
+  const managed = managedWorker(p)
+  if (managed) return register(managed.profile,managed.token,'node')
+  if (!profileReady(p)) { publish('setup'); return }
+  return register(p,token,'account')
 }
 async function pollQr() {
   const current = qrSession
@@ -203,10 +215,14 @@ async function pollQr() {
     const status = await coreFor(current.core).qrStatus(current.challengeId,current.pollToken)
     if (qrSession !== current) return
     if (status.status === 'approved') {
-      const token = status.token || status.accessToken || status.access_token
-      if (!token) throw Error('token')
-      try { await finishQrLogin(current.core,token) }
-      catch (err) { await noteFailure(err) }
+      // Core hands out the session once, so a failure from here on is shown instead of polled again.
+      stopQr()
+      try {
+        const token = status.token || status.accessToken || status.access_token
+        if (!token) throw Error('token')
+        await rememberAccount(current.core,token)
+        await registerAccount({...store.current,core:current.core},token)
+      } catch (err) { noteFailure(err) }
       return
     }
     if (['denied','expired','rejected'].includes(status.status)) {
@@ -220,11 +236,16 @@ async function pollQr() {
   }
   qrTimer = setTimeout(()=>{ pollQr().catch(()=>{}) },1500)
 }
+function keepManaged() {
+  const {core,localPort,localMode,workspace,providers} = store.data.profiles.worker
+  if (localMode) store.data.managedWorker = {core,localPort,localMode,workspace,providers}
+}
 async function dropNodeSession() {
   auth.pending = null
   runtime.stop()
   runtime.metrics = runtime.last = undefined
   const current = store.data.role
+  keepManaged()
   for (const role of ROLES) {
     store.data.role = role
     const p = store.current
@@ -236,18 +257,11 @@ async function dropNodeSession() {
 }
 async function adoptAccount(account) {
   sessionToken = accountCredential(account)
-  if (account) applyCore(account.coreUrl || account.baseUrl)
   await dropNodeSession()
+  if (account) applyCore(account.coreUrl || account.baseUrl)
   if (!sessionToken) return
-  try {
-    const p = store.current
-    if (p.core) {
-      const ready = p.role === 'worker' ? path.isAbsolute(p.workspace) && p.providers?.length
-        : p.role === 'file_server' ? path.isAbsolute(p.storage)
-        : !!p.backend && !!p.endpoint
-      if (ready) await register(p,sessionToken,'account')
-    }
-  } catch {}
+  try { await registerAccount(store.current,sessionToken) }
+  catch (err) { noteFailure(err) }
 }
 function state() {
   const {language,theme_preference,auto,installed,lastBlastoUrl} = store.data
@@ -259,7 +273,8 @@ function state() {
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
     canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
-    signedIn:signed,login:!signed || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
+    // A registered role stays reachable without an account, so the role buttons remain on screen.
+    signedIn:signed,login:!signed && !anyNodeToken() || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
     accounts:shared.accounts,activeAccount:shared.active,qr:publicQr()}
 }
 async function refreshLicense() {
@@ -363,6 +378,7 @@ async function execute(action,value) {
     case 'signIn': {
       const attempted = value ? validate(value) : (runtime.free?.profile || p)
       if (token) {
+        keepManaged()
         runtime.stop()
         runtime.metrics = runtime.last = undefined
         store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
@@ -439,11 +455,7 @@ async function execute(action,value) {
         loginError = false
         stopQr()
         await rememberAccount(core,token)
-        try { return await register({...store.current,core},token,'account') }
-        catch (err) {
-          if (err.message === 'invalid') { publish('setup'); return }
-          throw err
-        }
+        return await registerAccount({...store.current,core},token)
       } catch (err) {
         loginError = true
         publish()
@@ -532,11 +544,7 @@ async function execute(action,value) {
     case 'callback': {
       try {
         await rememberAccount(value.profile.core,value.token)
-        try { return await register(value.profile,value.token,'account') }
-        catch (err) {
-          if (err.message === 'invalid') { publish('setup'); return }
-          throw err
-        }
+        return await registerAccount(value.profile,value.token)
       } catch (err) {
         loginError = true
         publish()
@@ -559,6 +567,7 @@ async function execute(action,value) {
       await client.revoke(value.trim() || token,p.node_id)
       // Fall through to remove local credentials only after success.
     case 'disconnect':
+      if (p.role === 'worker') delete store.data.managedWorker
       auth.pending = null
       runtime.stop()
       runtime.metrics = runtime.last = undefined
@@ -577,13 +586,17 @@ async function execute(action,value) {
   store.save()
   publish(undefined,'saved')
 }
-async function noteFailure(err) {
+// Shows the billing, account recovery or upgrade controls that belong to a refused registration.
+function holdFailure(err) {
   if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
   if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
     runtime.hold(err)
     publish()
-    return
+    return true
   }
+}
+function noteFailure(err) {
+  if (holdFailure(err)) return
   loginError = true
   publish(undefined,Object.hasOwn(catalogs.en,err.message) ? err.message : 'failed')
 }
@@ -591,11 +604,7 @@ async function command(action,value) {
   try {
     return await dispatch(action,value)
   } catch (err) {
-    if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
-    if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
-      runtime.hold(err)
-      publish()
-    }
+    holdFailure(err)
     throw err
   }
 }
@@ -672,7 +681,8 @@ async function ready() {
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })
   win.on('focus',()=>{ syncShared().catch(()=>{}) })
-  accounts.watch(()=>{ syncShared().catch(()=>{}) })
+  // Focus still brings in changes when the system cannot watch the folder.
+  try { accounts.watch(()=>{ syncShared().catch(()=>{}) }) } catch {}
   ipcMain.handle('node:command',async (event,action,value)=>{
     if (event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== page || action === 'callback') throw Error('IPC')
     try { return {result:await command(action,value)} }
@@ -695,10 +705,10 @@ async function syncShared() {
     const before = sessionToken
     const restored = await restoreShared()
     const active = accounts.active()
-    if (restored && accountCredential(active) && accountCredential(active) !== before) {
-      await adoptAccount(active)
-    } else if (restored && await reconcileNodeAccount() && sessionToken) {
-      await adoptAccount(active)
+    if (restored) {
+      // A renewed credential for the same account leaves a registered node running.
+      const dropped = await reconcileNodeAccount()
+      if (dropped || sessionToken !== before && !anyNodeToken()) await adoptAccount(active)
     } else if (!restored && before) {
       sessionToken = null
       await dropNodeSession()

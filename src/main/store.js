@@ -64,13 +64,14 @@ class Store {
     this.data.role = role
     this.save()
   }
-  token() {
-    const {role,sealed} = this.data
+  token(role=this.data.role) {
+    const {sealed} = this.data
+    const p = this.data.profiles[role]
     if (this.memory[role]) return this.memory[role]
     if (sealed[role] && this.secure) {
       try {
         const secret = JSON.parse(this.crypto.decryptString(Buffer.from(sealed[role],'base64')))
-        if (secret.core === this.current.core && secret.id === this.current.node_id) return secret.token
+        if (secret.core === p.core && secret.id === p.node_id) return secret.token
       } catch { return undefined }
     }
   }
