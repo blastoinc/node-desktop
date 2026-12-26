@@ -37,27 +37,31 @@
     return /^[a-z0-9_+-]+$/.test(language) ? language : ''
   }
 
-  // The emphasis marks that the text before an address opened and has not closed.
-  function openMarks(before) {
-    const count = pattern => (before.match(pattern) || []).length
-    return ['*', '_', '~'].filter(mark => {
-      const run = '\\' + mark + '+'
-      return count(new RegExp('(?:^|[\\s(*_~])' + run + '(?=[^\\s*_~])', 'g')) >
-        count(new RegExp('[^\\s*_~]' + run + '(?=$|[^\\w*_~])', 'g'))
-    }).join('')
+  function openEmphasis(before, mark) {
+    if (mark === '**' || mark === '__' || mark === '~~')
+      return ((before.match(new RegExp(mark.replace(/./g, '\\$&'), 'g')) || []).length % 2) === 1
+    const singles = before.replace(mark === '*' ? /\*\*/g : /__/g, '')
+    return ((singles.match(mark === '*' ? /\*/g : /_/g) || []).length % 2) === 1
   }
 
-  // Punctuation and closing emphasis after a bare address belong to the sentence. A closing parenthesis stays when the address opened it.
+  // Punctuation after a bare address belongs to the sentence. A closing parenthesis stays when the address opened it.
+  // Trailing emphasis marks leave the address only when they close formatting that started before it.
   function trimAddress(value, before) {
-    const outside = ',.;:' + (/[*_~][),.;:]*$/.test(value) ? openMarks(before) : '')
     let end = value.length
     let extra = value.split(')').length - value.split('(').length
     while (end > 0) {
       if (value[end - 1] === ')' && extra > 0) extra--
-      else if (!outside.includes(value[end - 1])) break
+      else if (!',.;:'.includes(value[end - 1])) break
       end--
     }
-    return value.slice(0, end)
+    let address = value.slice(0, end)
+    for (const mark of ['**','__','~~','*','_']) {
+      if (address.endsWith(mark) && openEmphasis(before || '', mark)) {
+        address = address.slice(0, -mark.length)
+        break
+      }
+    }
+    return address
   }
 
   function renderInline(escaped, slots) {
@@ -80,8 +84,8 @@
       if (!href) return all
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
     })
-    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, at, whole) => {
-      const trimmed = trimAddress(dest, whole.slice(0, at + lead.length))
+    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, offset, source) => {
+      const trimmed = trimAddress(dest, source.slice(0, offset) + lead)
       const href = safeHref(trimmed)
       if (!href) return all
       const trail = dest.slice(trimmed.length)
@@ -153,29 +157,64 @@
     return {html: '<pre><code' + className + '>' + body.join('\n') + '</code></pre>', next: Math.min(index + 1, lines.length)}
   }
 
-  function renderList(lines, start, ordered, depth) {
+  function leadingIndent(line) {
+    return ((line || '').match(/^\s*/)[0] || '').replace(/\t/g, '    ').length
+  }
+
+  function listMarker(line) {
+    const match = String(line || '').match(/^(\s*)(?:([-*+])|(\d{1,9})\.)\s+(\S.*)$/)
+    if (!match) return null
+    return {
+      indent: match[1].replace(/\t/g, '    ').length,
+      ordered: Boolean(match[3]),
+      start: match[3] ? Number(match[3]) : 1,
+      text: match[4]
+    }
+  }
+
+  function renderList(lines, start, ordered, depth = 0) {
     const items = []
-    const pattern = ordered ? /^\d+\.\s+(.*)$/ : /^[-*+]\s+(.*)$/
-    const indentOf = line => line.match(/^\s*/)[0].length
+    const first = listMarker(lines[start])
+    const indent = first ? first.indent : 0
     let index = start
     while (index < lines.length) {
-      const match = lines[index].match(pattern)
-      if (!match) break
+      const match = listMarker(lines[index])
+      if (!match || match.indent !== indent || match.ordered !== ordered) break
+      const chunks = []
+      let parts = [match.text]
+      const flush = () => {
+        if (parts.length) chunks.push(renderInline(parts.join(' ')))
+        parts = []
+      }
       index++
       // Everything indented below the marker belongs to the item. Code keeps its blank lines.
       const inside = []
       while (index < lines.length) {
+        // A blank line stays inside the item only when an indented block follows it.
         let next = index
         while (next < lines.length && !lines[next].trim()) next++
-        if (next === lines.length || !indentOf(lines[next])) break
-        if (/^\s*```/.test(lines[next])) {
-          const code = readFence(lines, next, 0, '')
-          inside.push(...lines.slice(index, code.next))
+        const fence = (lines[next] || '').match(/^(\s+)```(.*)$/)
+        if (fence && leadingIndent(lines[next]) > indent) {
+          flush()
+          const code = readFence(lines, next, fence[1].length, fence[2])
+          chunks.push(code.html)
           index = code.next
         } else {
           inside.push(...lines.slice(index, next + 1))
           index = next + 1
         }
+        const nested = listMarker(lines[next] || '')
+        if (nested && nested.indent > indent && depth < MAX_QUOTES) {
+          flush()
+          const child = renderList(lines, next, nested.ordered, depth + 1)
+          chunks.push(child.html)
+          index = child.next
+          continue
+        }
+        if (!lines[index].trim() || listMarker(lines[index]) ||
+          isBlockStart(lines[index], lines[index + 1]) || leadingIndent(lines[index]) <= indent) break
+        parts.push(lines[index].trim())
+        index++
       }
       const parts = [match[1]]
       let from = 0
@@ -188,8 +227,8 @@
       items.push('<li>' + renderInline(parts.join(' ')) + nested + '</li>')
     }
     const tag = ordered ? 'ol' : 'ul'
-    const first = ordered ? Number(lines[start].match(/^\d{1,9}/)[0]) : 1
-    return {html: '<' + tag + (first === 1 ? '' : ' start="' + first + '"') + '>' + items.join('') + '</' + tag + '>', next: index}
+    const startAt = first && first.ordered ? first.start : 1
+    return {html: '<' + tag + (startAt === 1 ? '' : ' start="' + startAt + '"') + '>' + items.join('') + '</' + tag + '>', next: index}
   }
 
   function renderBlocks(escaped, depth = 0) {

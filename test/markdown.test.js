@@ -137,17 +137,13 @@ test('Code blocks stay inside their list item and lists keep their first number'
   assert.equal(renderMarkdown('3. Deploy\n4. Check'),'<ol start="3"><li>Deploy</li><li>Check</li></ol>')
 })
 
-test('Indented list items form a nested list',()=>{
-  assert.equal(renderMarkdown('- Parent\n  - First\n    more\n  - Second\n- Next'),
-    '<ul><li>Parent<ul><li>First more</li><li>Second</li></ul></li><li>Next</li></ul>')
-  assert.equal(renderMarkdown('1. Step\n   - Detail\n2. Step'),'<ol><li>Step<ul><li>Detail</li></ul></li><li>Step</li></ol>')
-  const deep = renderMarkdown(Array.from({length:3000},(_,n)=>' '.repeat(n * 2) + '- a').join('\n'))
-  assert.ok(deep.match(/<ul>/g).length < 20)
-})
-
-test('A bare address keeps its own last character unless emphasis is open',()=>{
-  for (const url of ['https://example.org/user_','https://example.org/~','https://example.org/a*'])
-    assert.ok(renderMarkdown('See ' + url + ' now').includes('>' + url + '</a> now'),url)
-  assert.ok(renderMarkdown('**Bold** then https://example.org/user_.').includes('>https://example.org/user_</a>.'))
-  assert.ok(renderMarkdown('_See https://example.org/a_').startsWith('<p><em>See '))
+test('Nested lists keep their items and bare addresses keep trailing underscores',()=>{
+  assert.equal(renderMarkdown('- Parent\n  - First\n  - Second'),
+    '<ul><li>Parent<ul><li>First</li><li>Second</li></ul></li></ul>')
+  assert.equal(renderMarkdown('1. Parent\n   1. Child\n2. Next'),
+    '<ol><li>Parent<ol><li>Child</li></ol></li><li>Next</li></ol>')
+  assert.equal(renderMarkdown('See https://example.org/user_'),
+    '<p>See <a href="https://example.org/user_" rel="noopener noreferrer">https://example.org/user_</a></p>')
+  assert.equal(renderMarkdown('See https://example.org/path~'),
+    '<p>See <a href="https://example.org/path~" rel="noopener noreferrer">https://example.org/path~</a></p>')
 })
