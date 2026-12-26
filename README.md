@@ -11,7 +11,7 @@ Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on
 3. Install the optional login service and start the node. Check the status line and ID against Core. Closing the window leaves the tray active. Quit ends the process. In Settings, choose System, Light or Dark appearance. The default follows the operating system and the choice is cached locally so launch does not flash the wrong theme.
 4. Open Guides with CmdOrCtrl+/ or the help assistant with CmdOrCtrl+Shift+H. Questions and matched guide text go to the configured Core when connected. Offline answers use the bundled guides.
 
-Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. Ordinary profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker. Labels stay empty and the default work limit stays 1.
+Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. Ordinary profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker.
 
 ## Compatibility and security
 

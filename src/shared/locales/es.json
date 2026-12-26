@@ -32,6 +32,7 @@
   "addAccount": "Agregar otra cuenta",
   "signOut": "Cerrar sesión",
   "signOutAll": "Cerrar sesión en todas las cuentas",
+  "signOutUnconfirmed": "Su sesión se cerró aquí, pero Blasto Core no lo confirmó. Cierre la sesión en Blasto Core para terminar.",
   "accounts": "Cuentas",
   "accountMenu": "Cuenta",
   "loginFailed": "No se pudo conectar o iniciar sesión. Revise la URL de Blasto e inténtelo de nuevo.",

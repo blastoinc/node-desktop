@@ -57,6 +57,37 @@ function mapTokens(tokens,fn) {
   return next
 }
 
+// Other Blasto apps store these times as ISO text or as milliseconds.
+function millis(value) {
+  return Number(value) || Date.parse(value) || 0
+}
+
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)
+// Every Blasto app takes this lock, so two apps never overwrite each other's accounts.
+function withLock(file,change) {
+  const lock = file + '.lock'
+  fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700})
+  const started = Date.now()
+  for (;;) {
+    let handle
+    try { handle = fs.openSync(lock,'wx',0o600) }
+    catch (err) {
+      // Windows reports EPERM while another app is removing the lock.
+      if (err.code !== 'EEXIST' && err.code !== 'EPERM') throw err
+      if (Date.now() - started > 8000) throw Error('locked')
+      // A lock this old belongs to an app that stopped before it finished.
+      try { if (Date.now() - fs.statSync(lock).mtimeMs > 5000) fs.unlinkSync(lock) } catch {}
+      sleep(20)
+      continue
+    }
+    try { return change() }
+    finally {
+      fs.closeSync(handle)
+      try { fs.unlinkSync(lock) } catch {}
+    }
+  }
+}
+
 function publicAccount(account,activeAccountId) {
   const coreUrl = account.coreUrl || account.baseUrl || ''
   return {
@@ -108,6 +139,8 @@ class SharedAccounts {
       schemaVersion:1,
       activeAccountId:typeof data.activeAccountId === 'string' ? data.activeAccountId : null,
       accounts:accounts.filter(account => account && typeof account.id === 'string').map(account => ({
+        // Keep the fields that other Blasto apps save, such as the client that owns the tokens.
+        ...account,
         id:account.id,
         baseUrl:account.baseUrl || account.coreUrl || '',
         coreUrl:account.coreUrl || account.baseUrl || '',
@@ -128,6 +161,7 @@ class SharedAccounts {
       schemaVersion:1,
       activeAccountId:data.activeAccountId,
       accounts:data.accounts.map(account => ({
+        ...account,
         id:account.id,
         baseUrl:account.baseUrl,
         coreUrl:account.coreUrl,
@@ -175,7 +209,7 @@ class SharedAccounts {
   pickActive() {
     const {accounts,activeAccountId} = this.data
     return accounts.find(account => account.id === activeAccountId) ||
-      [...accounts].sort((a,b) => String(b.lastUsedAt || '').localeCompare(String(a.lastUsedAt || '')))[0] ||
+      [...accounts].sort((a,b) => millis(b.lastUsedAt) - millis(a.lastUsedAt))[0] ||
       null
   }
 
@@ -195,56 +229,67 @@ class SharedAccounts {
   }
 
   upsert(account) {
-    this.reload()
-    const now = new Date().toISOString()
-    const id = account.id || accountId(account.baseUrl || account.coreUrl,account.email || account.subject)
-    const previous = this.data.accounts.find(item => item.id === id)
-    const next = {
-      id,
-      baseUrl:account.baseUrl || account.coreUrl,
-      coreUrl:account.coreUrl || account.baseUrl,
-      email:account.email || '',
-      displayName:account.displayName || account.email || '',
-      avatarUrl:account.avatarUrl || '',
-      tokens:{
-        accessToken:account.tokens?.accessToken || previous?.tokens?.accessToken || null,
-        refreshToken:account.tokens?.refreshToken || previous?.tokens?.refreshToken || null,
-        expiresAt:account.tokens?.expiresAt ?? previous?.tokens?.expiresAt ?? null,
-        idToken:account.tokens?.idToken || previous?.tokens?.idToken || null,
-        sessionCookie:account.tokens?.sessionCookie || previous?.tokens?.sessionCookie || null
-      },
-      addedAt:previous?.addedAt || now,
-      lastUsedAt:now
-    }
-    this.data.accounts = [...this.data.accounts.filter(item => item.id !== id),next]
-    this.data.activeAccountId = id
-    this.save()
-    return next
+    return withLock(this.file,() => {
+      this.reload()
+      const now = new Date().toISOString()
+      const id = account.id || accountId(account.baseUrl || account.coreUrl,account.email || account.subject)
+      const previous = this.data.accounts.find(item => item.id === id)
+      const next = {
+        ...previous,
+        id,
+        baseUrl:account.baseUrl || account.coreUrl,
+        coreUrl:account.coreUrl || account.baseUrl,
+        email:account.email || '',
+        displayName:account.displayName || account.email || '',
+        avatarUrl:account.avatarUrl || '',
+        tokens:{
+          accessToken:account.tokens?.accessToken || previous?.tokens?.accessToken || null,
+          refreshToken:account.tokens?.refreshToken || previous?.tokens?.refreshToken || null,
+          expiresAt:account.tokens?.expiresAt ?? previous?.tokens?.expiresAt ?? null,
+          idToken:account.tokens?.idToken || previous?.tokens?.idToken || null,
+          sessionCookie:account.tokens?.sessionCookie || previous?.tokens?.sessionCookie || null
+        },
+        addedAt:previous?.addedAt || now,
+        lastUsedAt:now
+      }
+      this.data.accounts = [...this.data.accounts.filter(item => item.id !== id),next]
+      this.data.activeAccountId = id
+      this.save()
+      return next
+    })
   }
 
   activate(id) {
-    this.reload()
-    const account = this.data.accounts.find(item => item.id === id)
-    if (!account) throw Error('invalid')
-    account.lastUsedAt = new Date().toISOString()
-    this.data.activeAccountId = id
-    this.save()
-    return account
+    return withLock(this.file,() => {
+      this.reload()
+      const account = this.data.accounts.find(item => item.id === id)
+      if (!account) throw Error('invalid')
+      account.lastUsedAt = new Date().toISOString()
+      this.data.activeAccountId = id
+      this.save()
+      return account
+    })
   }
 
   signOut(id) {
-    this.reload()
-    const target = id || this.pickActive()?.id
-    this.data.accounts = this.data.accounts.filter(account => account.id !== target)
-    const next = this.pickActive()
-    this.data.activeAccountId = next?.id || null
-    this.save()
-    return next
+    return withLock(this.file,() => {
+      this.reload()
+      const target = id || this.pickActive()?.id
+      this.data.accounts = this.data.accounts.filter(account => account.id !== target)
+      const next = this.pickActive()
+      this.data.activeAccountId = next?.id || null
+      this.save()
+      return next
+    })
   }
 
   signOutAll() {
-    this.data = emptyStore()
-    this.save()
+    return withLock(this.file,() => {
+      const {accounts} = this.reload()
+      this.data = emptyStore()
+      this.save()
+      return accounts
+    })
   }
 
   watch(onChange) {

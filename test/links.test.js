@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {adminUrl,setupChecklistUrl} = require('../src/main/links')
+const {adminUrl,setupChecklistUrl,safeExternalUrl} = require('../src/main/links')
 
 test('admin and setup links stay on trusted hosts',()=>{
   assert.equal(adminUrl('https://core.blasto.dev'),'https://admin.blasto.dev')
@@ -11,4 +11,11 @@ test('admin and setup links stay on trusted hosts',()=>{
   assert.equal(setupChecklistUrl('https://core.localhost'),'http://localhost:8765/#settings')
   assert.equal(setupChecklistUrl('https://core.localhost',{BLASTO_PORT:'9000'}),'http://localhost:9000/#settings')
   assert.throws(()=>setupChecklistUrl('http://remote.test'))
+})
+test('markdown links open only http, https and mailto',()=>{
+  assert.equal(safeExternalUrl('https://github.com/blastoinc/core-safety'),'https://github.com/blastoinc/core-safety')
+  assert.equal(safeExternalUrl('http://localhost:8765/docs'),'http://localhost:8765/docs')
+  assert.equal(safeExternalUrl('mailto:support@blasto.dev'),'mailto:support@blasto.dev')
+  for (const value of ['javascript:alert(1)','data:text/html,hi','file:///etc/passwd','https://user:pass@example.org','/relative','blasto-node://auth/callback',null])
+    assert.throws(()=>safeExternalUrl(value),/invalid/)
 })

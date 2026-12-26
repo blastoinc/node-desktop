@@ -17,9 +17,10 @@ test('heartbeat publishes metrics and accounts for active leases',async t=>{
   assert.equal(sent[2].cpu_percent,42)
   assert.equal(runtime.metrics.active_jobs,1)
   assert.ok(runtime.last)
-  assert.ok(!JSON.stringify(runtime.logs).includes('node-token'))
+  assert.equal(runtime.logs,undefined)
+  assert.ok(!Object.values(runtime).includes('node-token'))
 })
-test('a stopped loop ignores late responses and keeps a bounded history',async()=>{
+test('a stopped loop ignores late responses',async()=>{
   let release
   const runtime = new Runtime(()=>{},()=>new Promise(resolve=>{release=resolve}))
   let calls = 0
@@ -29,8 +30,6 @@ test('a stopped loop ignores late responses and keeps a bounded history',async()
   await pending
   assert.equal(calls,0)
   assert.equal(runtime.status,'stopped')
-  for (let i=0;i<300;i++) runtime.log('heartbeat')
-  assert.equal(runtime.logs.length,250)
 })
 test('revocation stops retries',async()=>{
   const runtime = new Runtime(()=>{},async()=>({}))
@@ -46,5 +45,4 @@ test('daily free limit stops the node without retrying',async()=>{
   assert.equal(runtime.status,'error')
   assert.equal(runtime.free.code,'FREE_PREMIUM_LIMIT')
   assert.equal(runtime.timer,undefined)
-  assert.equal(runtime.logs.at(-1).key,'freeLimit')
 })

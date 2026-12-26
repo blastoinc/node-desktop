@@ -7,6 +7,12 @@ function element(tag,text) {
   el.textContent = text
   return el
 }
+function markdownView(text) {
+  const wrap = document.createElement('div')
+  wrap.className = 'markdown'
+  wrap.innerHTML = BlastoMarkdown.renderMarkdown(text)
+  return wrap
+}
 function applyTheme(preference) {
   const next = preference === 'light' || preference === 'dark' ? preference : 'system'
   document.documentElement.setAttribute('data-theme', next)
@@ -124,8 +130,7 @@ function renderQr() {
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),
-    labels:data.profile.labels,max_concurrency:data.profile.max_concurrency}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers')}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
@@ -234,7 +239,7 @@ function update({data:next,view:page,notice:key}) {
     if (locale && view==='docs') handle(()=>read())()
   }
   live()
-  if (key) notice(t[key], key==='failed' || key==='stackFailed' ? 'error' : 'success')
+  if (key) notice(t[key], ['failed','stackFailed','signOutUnconfirmed'].includes(key) ? 'error' : 'success')
   renderAccounts()
   document.querySelector('main').hidden = !!data.login
 }
@@ -403,15 +408,7 @@ for (const id of ['disconnect','revoke']) click(id,()=>{
 })
 
 function article(doc) {
-  $('article').replaceChildren(element('h2',doc.title))
-  for (const line of doc.body.split('\n').filter(Boolean)) {
-    if (line.startsWith('## ')) $('article').append(element('h3',line.slice(3)))
-    else {
-      const p = document.createElement('p')
-      line.split('`').forEach((part,i)=>p.append(i%2 ? element('code',part):part))
-      $('article').append(p)
-    }
-  }
+  $('article').replaceChildren(element('h2',doc.title), markdownView(doc.body))
   for (const b of $('toc').children) b.classList.toggle('active',b.dataset.id===doc.id)
 }
 async function read(id) {
@@ -439,7 +436,7 @@ document.querySelector('#chat form').onsubmit = handle(async event=>{
   $('messages').append(mine,reply)
   reply.scrollIntoView({block:'center'})
   const result = await call('ask',question)
-  reply.replaceChildren(element('small',result.local?t.local:t.cloud),element('p',result.answer))
+  reply.replaceChildren(element('small',result.local?t.local:t.cloud), markdownView(result.answer))
   for (const doc of result.citations) {
     const b = element('button',doc.title)
     b.onclick = handle(async()=>{
@@ -450,6 +447,12 @@ document.querySelector('#chat form').onsubmit = handle(async event=>{
     reply.append(b)
   }
   if (view==='help') reply.scrollIntoView({block:'center'})
+})
+document.addEventListener('click',event=>{
+  const link = event.target.closest('a[href]')
+  if (!link || !link.closest('.markdown')) return
+  event.preventDefault()
+  handle(()=>call('openLink',link.getAttribute('href')))()
 })
 api.subscribe(update)
 call('state').then(data=>update({data}))

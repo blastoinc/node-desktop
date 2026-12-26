@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const {isBuiltin} = require('node:module')
-const compiled = ['main.js','preload/index.js','renderer/app.js','renderer/index.html','renderer/styles.css','renderer/theme.js','renderer/fonts/Outfit.ttf','renderer/fonts/Geist.woff2','renderer/fonts/GeistMono.woff2'].map(file=>'dist-app/' + file)
+const compiled = ['main.js','preload/index.js','renderer/app.js','renderer/index.html','renderer/styles.css','renderer/theme.js','renderer/markdown.js','renderer/fonts/Outfit.ttf','renderer/fonts/Geist.woff2','renderer/fonts/GeistMono.woff2'].map(file=>'dist-app/' + file)
 const packaged = [...compiled,'LICENSE','package.json']
 const raw = /(?:^|\/)(?:src|tests?|spec|scripts)\/|\.(?:ts|tsx|py|map)$/i
 

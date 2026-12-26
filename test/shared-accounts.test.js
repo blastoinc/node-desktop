@@ -107,3 +107,44 @@ test('missing activeAccountId restores the most recently used account',t=>{
   assert.equal(next.email,'one@example.org')
   assert.equal(restored.data.accounts.length,1)
 })
+
+test('changes from several apps at once are all kept',async t=>{
+  const {spawn} = require('node:child_process')
+  const file = path.join(temp(t),'shared-accounts.json')
+  new SharedAccounts(file)
+  const source = `const {SharedAccounts} = require(${JSON.stringify(require.resolve('../src/main/shared-accounts'))})
+    const store = new SharedAccounts(process.argv[1])
+    for (let i = 0; i < 10; i++) store.upsert({coreUrl:'https://core.example',email:process.argv[2]+i+'@example.org',tokens:{accessToken:'t'}})`
+  const codes = await Promise.all(['a','b','c'].map(name=>new Promise(resolve=>{
+    spawn(process.execPath,['-e',source,file,name],{stdio:'inherit'}).on('close',resolve)
+  })))
+  assert.deepEqual(codes,[0,0,0])
+  assert.equal(new SharedAccounts(file).data.accounts.length,30)
+  assert.equal(fs.existsSync(file+'.lock'),false)
+})
+
+test('a lock left by a stopped app does not block changes',t=>{
+  const file = path.join(temp(t),'shared-accounts.json')
+  const store = new SharedAccounts(file)
+  fs.writeFileSync(file+'.lock','')
+  fs.utimesSync(file+'.lock',new Date(Date.now()-60000),new Date(Date.now()-60000))
+  store.upsert({coreUrl:'https://core.example',email:'one@example.org',tokens:{accessToken:'one'}})
+  assert.equal(store.active().email,'one@example.org')
+  assert.equal(fs.existsSync(file+'.lock'),false)
+})
+
+test('fields and times saved by other Blasto apps are understood and kept',t=>{
+  const file = path.join(temp(t),'shared-accounts.json')
+  const store = new SharedAccounts(file)
+  store.upsert({coreUrl:'https://core.example',email:'one@example.org',tokens:{accessToken:'one'}})
+  store.upsert({coreUrl:'https://core.example',email:'two@example.org',tokens:{accessToken:'two'}})
+  const raw = JSON.parse(fs.readFileSync(file,'utf8'))
+  Object.assign(raw.accounts[0],{clientId:'vibe-desktop',lastUsedAt:Date.parse('2026-06-01T00:00:00Z')})
+  raw.accounts[1].lastUsedAt = '2026-01-01T00:00:00.000Z'
+  raw.activeAccountId = null
+  fs.writeFileSync(file,JSON.stringify(raw))
+  assert.equal(store.active().email,'one@example.org')
+  store.activate(raw.accounts[1].id)
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).accounts[0].clientId,'vibe-desktop')
+  assert.deepEqual(store.signOutAll().map(account=>account.tokens.accessToken),['one','two'])
+})

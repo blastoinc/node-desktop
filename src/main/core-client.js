@@ -66,7 +66,11 @@ class CoreClient {
   }
   credentialHeaders(token) {
     const headers = {Accept:'application/json'}
-    if (typeof token === 'string' && token.startsWith('cookie:')) headers.Cookie = token.slice(7)
+    if (typeof token === 'string' && token.startsWith('cookie:')) {
+      headers.Cookie = token.slice(7)
+      // Core refuses a change made with a cookie unless the request names Core as its origin.
+      headers.Origin = new URL(this.base).origin
+    }
     else if (token) headers.Authorization = 'Bearer ' + token
     return headers
   }
@@ -104,7 +108,7 @@ class CoreClient {
     return this.call('auth/qr/status?challengeId='+encodeURIComponent(challengeId),null,undefined,{'X-QR-Poll-Token':pollToken})
   }
   async passwordLogin(username,password) {
-    const headers = {Accept:'application/json','Content-Type':'application/json'}
+    const headers = {Accept:'application/json','Content-Type':'application/json',Origin:new URL(this.base).origin}
     const res = await this.request(this.base + '/auth/login', {
       method:'POST', headers, body:JSON.stringify({username,password}),
       redirect:'manual', signal:AbortSignal.timeout(12000)
@@ -117,6 +121,17 @@ class CoreClient {
     if (cookie) return 'cookie:' + cookie
     throw Error('token')
   }
+  // Resolves with false when Core does not confirm that the session ended.
+  async endSession(token) {
+    const cookie = token.startsWith('cookie:')
+    try {
+      const res = await this.request(this.base + (cookie ? '/auth/logout' : '/revoke'), {
+        method:'POST', headers:{...(cookie ? this.credentialHeaders(token) : {Accept:'application/json'}),'Content-Type':'application/json'},
+        body:JSON.stringify(cookie ? {} : {token}), redirect:'manual', signal:AbortSignal.timeout(12000)
+      })
+      return res.status < 400
+    } catch { return false }
+  }
   async licenseStatus(token) {
     try { return await this.call('license/status',token) }
     catch (err) {
@@ -125,7 +140,9 @@ class CoreClient {
     }
   }
   async register(token,p) {
-    const {node_id,role,labels,max_concurrency,backend,endpoint,models,active_requests,providers,workspace,storage} = p
+    const {node_id,role,backend,endpoint,models,active_requests,providers,workspace,storage} = p
+    const labels = []
+    const max_concurrency = 1
     const capabilities = {os:process.platform,arch:process.arch,max_concurrency}
     const fields = role === 'model_server'
       ? {backend,endpoint,endpoint_url:endpoint,models,active_requests}

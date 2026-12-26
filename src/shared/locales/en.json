@@ -32,6 +32,7 @@
   "addAccount": "Add another account",
   "signOut": "Sign out",
   "signOutAll": "Sign out of all accounts",
+  "signOutUnconfirmed": "You are signed out here, but Blasto Core did not confirm it. Sign out in Blasto Core to finish.",
   "accounts": "Accounts",
   "accountMenu": "Account",
   "loginFailed": "Could not connect or sign in. Check the Blasto URL and try again.",

@@ -9,7 +9,7 @@ const {Auth,mint} = require('./auth')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
 const {detect,detectRole,probe,defaults} = require('./backend-probe')
-const {adminUrl,setupChecklistUrl} = require('./links')
+const {adminUrl,setupChecklistUrl,safeExternalUrl} = require('./links')
 const {ask,guides} = require('../shared/help')
 const {search} = require('../shared/bm25')
 const menu = require('./menu')
@@ -27,7 +27,7 @@ function start(client,p,token) {
   const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     runtime.stop()
     runtime.status = 'error'
-    runtime.log('stackFailed','error')
+    runtime.push()
   }) : undefined
   return runtime.start(client,p,token,executor)
 }
@@ -130,6 +130,13 @@ function accountCredential(account) {
   if (account?.tokens?.accessToken) return account.tokens.accessToken
   if (account?.tokens?.sessionCookie) return 'cookie:' + account.tokens.sessionCookie
   return null
+}
+async function endSessions(list) {
+  const results = await Promise.all(list.map(account=>{
+    const credential = accountCredential(account)
+    return credential ? coreFor(account.coreUrl || account.baseUrl).endSession(credential) : true
+  }))
+  return results.every(Boolean)
 }
 function signedIn() {
   return !!(accountCredential(accounts?.active()) || store.token() || sessionToken)
@@ -281,12 +288,9 @@ function validate(input) {
     const bound = sessionCore()
     if (bound && core !== normalizeBlastoUrl(bound)) throw Error('disconnectFirst')
   }
-  const max_concurrency = Number.isInteger(input.max_concurrency) ? input.max_concurrency : store.current.max_concurrency
-  const labels = Array.isArray(input.labels) ? input.labels : store.current.labels
   const {providers,workspace,backend,storage} = input
   const valid = list => Array.isArray(list) && list.every(v=>typeof v === 'string' && v.length<=128)
-  if (!Number.isInteger(max_concurrency) || max_concurrency<1 || !valid(labels)) throw Error('invalid')
-  const p = {role,node_id,core,max_concurrency,labels}
+  const p = {role,node_id,core}
   if (role === 'worker') {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
     if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')
@@ -484,21 +488,25 @@ async function execute(action,value) {
     }
     case 'signOutAccount': {
       stopQr()
-      const next = accounts.signOut()
+      const leaving = accounts.active()
+      const next = accounts.signOut(leaving?.id)
       sessionToken = null
       await dropNodeSession()
+      const ending = endSessions(leaving ? [leaving] : [])
       if (next) await adoptAccount(next)
-      publish(next ? (store.token() ? 'dashboard' : 'setup') : undefined)
+      const confirmed = await ending
+      publish(next ? (store.token() ? 'dashboard' : 'setup') : undefined,confirmed ? undefined : 'signOutUnconfirmed')
       return
     }
-    case 'signOutAll':
+    case 'signOutAll': {
       stopQr()
-      accounts.signOutAll()
+      const leaving = accounts.signOutAll()
       sessionToken = null
       addingAccount = false
       await dropNodeSession()
-      publish()
+      publish(undefined,await endSessions(leaving) ? undefined : 'signOutUnconfirmed')
       return
+    }
     case 'registerSession': {
       if (!sessionToken) throw Error('needsToken')
       return register(validate(value),sessionToken,'account')
@@ -591,6 +599,7 @@ async function dispatch(action,value) {
     }
     case 'probe': return probe(value.backend,value.endpoint)
     case 'search': return search(guides[store.data.language],value)
+    case 'openLink': return shell.openExternal(safeExternalUrl(value))
     case 'ask': {
       const token = store.token()
       const core = runtime.status === 'connected' && token ? coreFor(store.current.core) : null
@@ -626,7 +635,10 @@ async function ready() {
     applyNativeTheme()
     publish()
   })
-  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.setWindowOpenHandler(({url})=>{
+    try { shell.openExternal(safeExternalUrl(url)) } catch {}
+    return {action:'deny'}
+  })
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })
