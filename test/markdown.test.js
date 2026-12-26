@@ -136,3 +136,14 @@ test('Code blocks stay inside their list item and lists keep their first number'
   assert.equal(renderMarkdown('- One\n\nText'),'<ul><li>One</li></ul><p>Text</p>')
   assert.equal(renderMarkdown('3. Deploy\n4. Check'),'<ol start="3"><li>Deploy</li><li>Check</li></ol>')
 })
+
+test('Nested lists keep their items and bare addresses keep trailing underscores',()=>{
+  assert.equal(renderMarkdown('- Parent\n  - First\n  - Second'),
+    '<ul><li>Parent<ul><li>First</li><li>Second</li></ul></li></ul>')
+  assert.equal(renderMarkdown('1. Parent\n   1. Child\n2. Next'),
+    '<ol><li>Parent<ol><li>Child</li></ol></li><li>Next</li></ol>')
+  assert.equal(renderMarkdown('See https://example.org/user_'),
+    '<p>See <a href="https://example.org/user_" rel="noopener noreferrer">https://example.org/user_</a></p>')
+  assert.equal(renderMarkdown('See https://example.org/path~'),
+    '<p>See <a href="https://example.org/path~" rel="noopener noreferrer">https://example.org/path~</a></p>')
+})
