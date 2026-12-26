@@ -202,3 +202,22 @@ test('A new block ends a table',()=>{
   assert.equal(renderMarkdown(table+'> q | r'),html+'<blockquote><p>q | r</p></blockquote>');
   assert.equal(renderMarkdown(table+'- x | y'),html+'<ul><li>x | y</li></ul>');
 })
+
+test('Bold italic text and spaced signs read as written',()=>{
+  assert.equal(renderMarkdown('***both***'),'<p><em><strong>both</strong></em></p>')
+  assert.equal(renderMarkdown('**use *only***'),'<p><strong>use <em>only</em></strong></p>')
+  assert.equal(renderMarkdown('a ** b ** c'),'<p>a ** b ** c</p>')
+  assert.equal(renderMarkdown('[a](<https://e.test/>)'),'<p><a href="https://e.test/" rel="noopener noreferrer">a</a></p>')
+})
+
+test('A link label that is an address opens the link address',()=>{
+  const link=label=>'<p><a href="https://e.test/docs" rel="noopener noreferrer">'+label+'</a></p>'
+  assert.equal(renderMarkdown('[https://e.test](https://e.test/docs)'),link('https://e.test'))
+  assert.equal(renderMarkdown('[**https://e.test**](https://e.test/docs)'),link('<strong>https://e.test</strong>'))
+  assert.equal(renderMarkdown('[<https://e.test>](https://e.test/docs)'),link('&lt;https://e.test&gt;'))
+})
+
+test('A table can have one column',()=>{
+  assert.equal(renderMarkdown('| Status |\n| --- |\n| Ready |'),'<table><thead><tr><th>Status</th></tr></thead><tbody><tr><td>Ready</td></tr></tbody></table>')
+  assert.equal(renderMarkdown('a | b\n---'),'<p>a | b ---</p>')
+})

@@ -121,7 +121,8 @@
     return html + text.slice(from)
   }
 
-  function renderInline(escaped, slots) {
+  // `linked` is set inside a link label, where an address must stay plain text.
+  function renderInline(escaped, slots, linked) {
     slots = slots || []
     const hold = html => {
       const key = '\u0000' + slots.length + '\u0000'
@@ -132,27 +133,30 @@
     text = holdCode(text, hold)
     text = replaceLabels(text, '![', IMAGE, alt => hold(alt))
     text = replaceLabels(text, '[', LINK, (label, dest) => {
-      const href = label && safeHref(dest)
+      const href = label && safeHref(dest.replace(/^&lt;(.*)&gt;$/, '$1'))
       if (!href) return null
-      return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots) + '</a>')
+      return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots, true) + '</a>')
     })
-    text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
-      const href = safeHref(dest)
-      if (!href) return all
-      return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
-    })
-    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, offset, source) => {
-      const trimmed = trimAddress(dest, source.slice(0, offset) + lead)
-      const href = safeHref(trimmed)
-      if (!href) return all
-      const trail = dest.slice(trimmed.length)
-      return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
-    })
-    text = text.replace(/~~(.+?)~~/g, (_, inner) => hold('<del>' + renderInline(inner, slots) + '</del>'))
-    text = text.replace(/\*\*(.+?)\*\*/g, (_, inner) => hold('<strong>' + renderInline(inner, slots) + '</strong>'))
-    text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner, slots) + '</strong>'))
-    text = text.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
-    text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
+    if (!linked) {
+      text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
+        const href = safeHref(dest)
+        if (!href) return all
+        return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
+      })
+      text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, offset, source) => {
+        const trimmed = trimAddress(dest, source.slice(0, offset) + lead)
+        const href = safeHref(trimmed)
+        if (!href) return all
+        const trail = dest.slice(trimmed.length)
+        return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
+      })
+    }
+    text = text.replace(/~~(.+?)~~/g, (_, inner) => hold('<del>' + renderInline(inner, slots, linked) + '</del>'))
+    text = text.replace(/\*\*\*(?!\s)([^*]*[^*\s])\*\*\*(?!\*)/g, (_, inner) => hold('<em><strong>' + renderInline(inner, slots, linked) + '</strong></em>'))
+    text = text.replace(/\*\*(?!\s)((?:[^*]|\*(?!\*)|\*(?=\*\*(?!\*)))+)(?<!\s)\*\*/g, (_, inner) => hold('<strong>' + renderInline(inner, slots, linked) + '</strong>'))
+    text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner, slots, linked) + '</strong>'))
+    text = text.replace(/(^|[^\w*])\*(?![\s*])(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots, linked) + '</em>'))
+    text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots, linked) + '</em>'))
     return text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)])
   }
 
@@ -170,7 +174,7 @@
   }
 
   function isTableDivider(line) {
-    return /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(line)
+    return /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(line) || /^\s*\|\s*:?-+:?\s*\|\s*$/.test(line)
   }
 
   function alignOf(cell) {
