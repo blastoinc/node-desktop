@@ -85,7 +85,9 @@ class CoreClient {
     }
   }
   async register(token,p) {
-    const {node_id,role,labels,max_concurrency,backend,endpoint,models,active_requests,providers,workspace,storage} = p
+    const {node_id,role,backend,endpoint,models,active_requests,providers,workspace,storage} = p
+    const labels = []
+    const max_concurrency = 1
     const capabilities = {os:process.platform,arch:process.arch,max_concurrency}
     const fields = role === 'model_server'
       ? {backend,endpoint,endpoint_url:endpoint,models,active_requests}

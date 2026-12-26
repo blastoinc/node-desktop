@@ -24,7 +24,7 @@ function start(client,p,token) {
   const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     runtime.stop()
     runtime.status = 'error'
-    runtime.log('stackFailed','error')
+    runtime.push()
   }) : undefined
   return runtime.start(client,p,token,executor)
 }
@@ -119,12 +119,9 @@ function validate(input) {
   const {role,node_id} = store.current
   const core = normalizeUrl(input.core)
   if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
-  const max_concurrency = Number.isInteger(input.max_concurrency) ? input.max_concurrency : store.current.max_concurrency
-  const labels = Array.isArray(input.labels) ? input.labels : store.current.labels
   const {providers,workspace,backend,storage} = input
   const valid = list => Array.isArray(list) && list.every(v=>typeof v === 'string' && v.length<=128)
-  if (!Number.isInteger(max_concurrency) || max_concurrency<1 || !valid(labels)) throw Error('invalid')
-  const p = {role,node_id,core,max_concurrency,labels}
+  const p = {role,node_id,core}
   if (role === 'worker') {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
     if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')

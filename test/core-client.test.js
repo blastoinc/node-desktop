@@ -20,7 +20,7 @@ for (const role of ['worker','model_server','file_server']) test('account to rev
     return Response.json({authenticated:true,token:'join',token_id:'id',control_plane:'https://example.org'})
   })
   const token = await mint(c,'account',role)
-  const p = {node_id:'n',role,labels:['lab'],max_concurrency:2,providers:['local'],workspace:'/tmp',storage:'/files',
+  const p = {node_id:'n',role,providers:['local'],workspace:'/tmp',storage:'/files',
     backend:'ollama',endpoint:'http://localhost:11434',models:['a'],active_requests:0}
   await c.register(token,p)
   await c.heartbeat(token,'n',{cpu_percent:10})
@@ -30,7 +30,8 @@ for (const role of ['worker','model_server','file_server']) test('account to rev
   assert.deepEqual(calls[2].slice(0,3),['/api/nodes/register','POST','Bearer join'])
   const body = calls[2][3]
   assert.equal(body.role,role)
-  assert.equal(body.max_concurrency,2)
+  assert.deepEqual(body.labels,[])
+  assert.equal(body.max_concurrency,1)
   if (role==='worker') {
     assert.deepEqual(body.providers,p.providers)
     assert.equal(body.workspace,p.workspace)
@@ -57,7 +58,7 @@ test('register sends a machine hash and omits it when the ID is missing', async 
     bodies.push(JSON.parse(options.body))
     return Response.json({ok:true})
   }
-  const profile = {node_id:'n', role:'worker', labels:[], max_concurrency:1, providers:['local'], workspace:'/tmp'}
+  const profile = {node_id:'n', role:'worker', providers:['local'], workspace:'/tmp'}
   await new CoreClient('https://example.org', request, async () => hash).register('join', profile)
   await new CoreClient('https://example.org', request, async () => null).register('join', profile)
   await new CoreClient('https://example.org', request, async () => 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890').register('join', profile)
@@ -84,7 +85,7 @@ test('license status is optional and keeps a paused license', async () => {
 test('maps claimed machine and daily free limit errors', async () => {
   const claimed = new CoreClient('https://example.org', async () =>
     Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))
-  await assert.rejects(claimed.register('join', {node_id:'n', role:'worker', labels:[], max_concurrency:1, providers:[], workspace:'/tmp'}),
+  await assert.rejects(claimed.register('join', {node_id:'n', role:'worker', providers:[], workspace:'/tmp'}),
     err => err.code === 'machine_already_claimed' && err.message === 'machineClaimed' && err.upgradeUrl === 'https://blasto.dev/plans?plan=pro')
   const limited = new CoreClient('https://example.org', async () =>
     Response.json({code:'FREE_PREMIUM_LIMIT'}, {status:402}))

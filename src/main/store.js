@@ -6,7 +6,14 @@ const {normalizePreference} = require('./theme')
 const ROLES = ['worker','model_server','file_server']
 function profile(role) {
   return {role,node_id:'node-'+randomUUID(),core:'https://core.blasto.dev',
-    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',labels:[],providers:[],max_concurrency:1}
+    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',providers:[]}
+}
+function dropRemoved(entry) {
+  if (!entry || typeof entry !== 'object') return false
+  const had = Object.hasOwn(entry,'labels') || Object.hasOwn(entry,'max_concurrency')
+  delete entry.labels
+  delete entry.max_concurrency
+  return had
 }
 class Store {
   constructor(dir,crypto,language='en') {
@@ -14,19 +21,23 @@ class Store {
     this.temporary = {}
     this.crypto = crypto
     this.memory = {}
-    this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
+    const loaded = fs.existsSync(this.file)
+    this.data = loaded ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
       language,theme_preference:'system',role:'model_server',installed:false,auto:false,
       profiles:Object.fromEntries(ROLES.map(role=>[role,profile(role)])),sealed:{}
     }
     this.data.theme_preference = normalizePreference(this.data.theme_preference, this.data.theme)
     delete this.data.theme
     this.data.profiles ||= {}
+    let cleaned = false
     for (const role of ROLES) {
       this.data.profiles[role] ||= profile(role)
       if (this.data.profiles[role].storage == null) this.data.profiles[role].storage = ''
       if (this.data.temporary?.[role]) this.data.profiles[role].node_id = 'node-'+randomUUID()
     }
+    for (const entry of Object.values(this.data.profiles)) cleaned = dropRemoved(entry) || cleaned
     if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
+    if (loaded && cleaned) this.save()
   }
 
   get current() { return this.data.profiles[this.data.role] }
@@ -34,6 +45,7 @@ class Store {
     return this.crypto?.isEncryptionAvailable() && this.crypto.getSelectedStorageBackend?.() !== 'basic_text'
   }
   save() {
+    for (const entry of Object.values(this.data.profiles || {})) dropRemoved(entry)
     fs.writeFileSync(this.file+'.tmp',JSON.stringify({...this.data,temporary:this.temporary},null,2),{mode:0o600})
     fs.renameSync(this.file+'.tmp',this.file)
   }
@@ -60,6 +72,7 @@ class Store {
     else delete sealed[role]
     this.memory[role] = token
     this.temporary[role] = !!token && !this.secure
+    dropRemoved(p)
     profiles[role] = p
     this.save()
   }

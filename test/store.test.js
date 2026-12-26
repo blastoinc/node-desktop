@@ -10,7 +10,7 @@ for (const secure of [true,false]) test('profiles remain separate, secure='+secu
   const crypto = {isEncryptionAvailable:()=>secure,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
   const store = new Store(dir,crypto)
   assert.equal(store.data.theme_preference,'system')
-  store.update({...store.current,labels:['gpu']},'secret-node')
+  store.update({...store.current,backend:'vllm'},'secret-node')
   assert.equal(store.token(),'secret-node')
   store.select('worker')
   assert.equal(store.token(),undefined)
@@ -19,7 +19,7 @@ for (const secure of [true,false]) test('profiles remain separate, secure='+secu
   assert.equal(restored.current.workspace,dir)
   assert.equal(restored.token(),secure?'secret-worker':undefined)
   restored.select('model_server')
-  assert.deepEqual(restored.current.labels,['gpu'])
+  assert.equal(restored.current.backend,'vllm')
   assert.equal(restored.token(),secure?'secret-node':undefined)
   restored.select('file_server')
   assert.equal(restored.current.role,'file_server')
@@ -37,8 +37,8 @@ test('older settings gain an unused file server profile',t=>{
   fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({
     language:'en',theme:'light',role:'model_server',installed:false,auto:false,
     profiles:{
-      worker:{role:'worker',node_id:'node-worker',core:'https://core.blasto.dev',workspace:dir,labels:[],providers:[],max_concurrency:1},
-      model_server:{role:'model_server',node_id:'node-ai',core:'https://core.blasto.dev',backend:'ollama',endpoint:'http://127.0.0.1:11434',labels:[],providers:[],max_concurrency:1}
+      worker:{role:'worker',node_id:'node-worker',core:'https://core.blasto.dev',workspace:dir,providers:[]},
+      model_server:{role:'model_server',node_id:'node-ai',core:'https://core.blasto.dev',backend:'ollama',endpoint:'http://127.0.0.1:11434',providers:[]}
     },sealed:{}
   }))
   const store = new Store(dir)
@@ -49,4 +49,33 @@ test('older settings gain an unused file server profile',t=>{
   assert.equal(store.current.role,'file_server')
   assert.equal(store.current.storage,'')
   assert.equal(store.token(),undefined)
+})
+test('load removes leftover labels and max_concurrency from settings.json',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const file = path.join(dir,'settings.json')
+  fs.writeFileSync(file,JSON.stringify({
+    language:'en',theme_preference:'system',role:'worker',installed:false,auto:false,
+    profiles:{
+      worker:{role:'worker',node_id:'node-worker',core:'https://core.blasto.dev',workspace:dir,labels:['gpu'],providers:['local'],max_concurrency:4},
+      model_server:{role:'model_server',node_id:'node-ai',core:'https://core.blasto.dev',backend:'ollama',endpoint:'http://127.0.0.1:11434',labels:[],providers:[],max_concurrency:1},
+      file_server:{role:'file_server',node_id:'node-files',core:'https://core.blasto.dev',storage:dir,labels:['disk'],providers:[],max_concurrency:2}
+    },sealed:{}
+  }))
+  const store = new Store(dir)
+  for (const role of ['worker','model_server','file_server']) {
+    assert.equal(store.data.profiles[role].labels,undefined)
+    assert.equal(store.data.profiles[role].max_concurrency,undefined)
+  }
+  const saved = JSON.parse(fs.readFileSync(file,'utf8'))
+  assert.doesNotMatch(JSON.stringify(saved),/"labels"|"max_concurrency"/)
+  assert.equal(saved.profiles.worker.workspace,dir)
+  assert.deepEqual(saved.profiles.worker.providers,['local'])
+  const again = new Store(dir)
+  assert.equal(again.current.workspace,dir)
+  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/"labels"|"max_concurrency"/)
+  store.update({...store.current,labels:['keep'],max_concurrency:8,workspace:dir},null)
+  assert.equal(store.current.labels,undefined)
+  assert.equal(store.current.max_concurrency,undefined)
+  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/"labels"|"max_concurrency"/)
 })
