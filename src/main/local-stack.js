@@ -109,6 +109,7 @@ function localRequest(dir,url,options) {
     const req = require('node:https').request(url,{method,headers,signal,family:4,
       lookup:(_host,_opts,cb)=>cb(null,'127.0.0.1',4),ca:fs.readFileSync(path.join(dir,'root.crt'))},res=>{
       resolve({ok:res.statusCode>=200 && res.statusCode<300,status:res.statusCode,
+        headers:{get:name=>res.headers[name.toLowerCase()],getSetCookie:()=>[].concat(res.headers['set-cookie']||[])},
         json:async()=>JSON.parse(await require('node:stream/consumers').text(res))})
     })
     req.on('error',reject)
@@ -150,6 +151,12 @@ function stackSettings(previous) {
     if (!settings.some(line=>line.startsWith(name+'='))) settings.push(name+'='+secret())
   }
   return {contents:settings.join(eol)+eol,token}
+}
+
+// The installed worker keeps its own token, so an account change can bring it back.
+function savedToken(dir) {
+  try { return fs.readFileSync(path.join(dir,'.env'),'utf8').match(/^BLASTO_NODE_TOKEN=(local\.[a-f0-9]{64})\r?$/m)?.[1] }
+  catch { return undefined }
 }
 
 async function install(dir,c,confirm) {
@@ -229,4 +236,4 @@ function executor(dir,p,token,onExit) {
   }
   return {start,stop}
 }
-module.exports = {config,keys,manifest,stackSettings,install,localRequest,executor,hostCommand,caddyfile}
+module.exports = {config,keys,manifest,stackSettings,savedToken,install,localRequest,executor,hostCommand,caddyfile}

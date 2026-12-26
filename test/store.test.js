@@ -10,6 +10,8 @@ for (const secure of [true,false]) test('profiles remain separate, secure='+secu
   const crypto = {isEncryptionAvailable:()=>secure,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
   const store = new Store(dir,crypto)
   assert.equal(store.data.theme_preference,'system')
+  assert.equal(store.current.core,'')
+  assert.equal(store.data.lastBlastoUrl,'')
   store.update({...store.current,backend:'vllm'},'secret-node')
   assert.equal(store.token(),'secret-node')
   store.select('worker')
@@ -45,6 +47,9 @@ test('older settings gain an unused file server profile',t=>{
   assert.equal(store.data.role,'model_server')
   assert.equal(store.data.theme_preference,'light')
   assert.equal(store.data.theme,undefined)
+  assert.equal(store.current.core,'')
+  store.select('worker')
+  assert.equal(store.current.core,'')
   store.select('file_server')
   assert.equal(store.current.role,'file_server')
   assert.equal(store.current.storage,'')
@@ -78,4 +83,31 @@ test('load removes leftover labels and max_concurrency from settings.json',t=>{
   assert.equal(store.current.labels,undefined)
   assert.equal(store.current.max_concurrency,undefined)
   assert.doesNotMatch(fs.readFileSync(file,'utf8'),/"labels"|"max_concurrency"/)
+})
+test('older settings start with no bound node account',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({
+    language:'en',theme_preference:'system',role:'worker',installed:false,auto:false,
+    profiles:{worker:{role:'worker',node_id:'node-worker',core:'https://core.example',workspace:dir,providers:['local']}},
+    sealed:{}
+  }))
+  const store = new Store(dir)
+  assert.equal(store.data.nodeAccountId,'')
+})
+test('a token can be read for any role without selecting it',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const crypto = {isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
+  const store = new Store(dir,crypto)
+  store.select('worker')
+  store.update({...store.current,core:'http://localhost:8765',node_id:'local'},'local-token')
+  store.select('model_server')
+  const reopened = new Store(dir,crypto)
+  assert.equal(reopened.token(),undefined)
+  assert.equal(reopened.token('worker'),'local-token')
+  assert.equal(reopened.data.role,'model_server')
+  reopened.data.profiles.worker.core = 'https://core.example'
+  assert.equal(new Store(dir,crypto).token('worker'),'local-token')
+  assert.equal(reopened.token('worker'),undefined)
 })

@@ -179,9 +179,36 @@ article p{color:var(--blasto-ink)}
 #billing p,#freeLimit p{color:var(--blasto-warning-text)}
 #hero{background:var(--blasto-hero-gradient)}
 .brand-bar{height:4px;border-radius:var(--blasto-radius-pill);background:var(--blasto-gradient-brand);margin:0 0 8px}
+.login-screen{min-height:100vh;display:grid;place-items:center;padding:96px 20px 40px}
+.login-card{width:min(420px,100%);background:var(--blasto-surface);border:1px solid var(--blasto-card-line);border-radius:var(--blasto-radius-lg);padding:32px 28px;box-shadow:var(--blasto-shadow-raised);text-align:center}
+.login-card img{border-radius:18px;margin-bottom:12px}
+.login-card h1{margin:8px 0}
+.login-card p{margin:0 0 18px}
+.login-card label{text-align:left}
+.login-card .primary,.login-card #retryLogin,.login-card #loginTest,.login-card #cancelAddAccount,.login-card #signInQr,.login-card #refreshQr,.login-card #cancelQr,.login-card #passwordLogin button,.login-card #loginLaunchStack{width:100%;margin-top:8px}
+.login-card #loginLocalStack{margin-top:12px}
+.qr-overlay{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,19,24,.45);z-index:20}
+.qr-overlay[hidden]{display:none}
+.qr-panel{width:min(360px,calc(100vw - 32px));padding:24px;border-radius:var(--blasto-radius-md);background:var(--blasto-surface);color:var(--blasto-ink);box-shadow:var(--blasto-shadow-raised);text-align:center}
+.qr-image{display:grid;place-items:center;margin:8px 0}
+.qr-image svg{width:220px;height:220px;background:#fff;border-radius:12px}
+.qr-panel button{width:100%;margin-top:8px}
+.login-card details{margin-top:18px;text-align:left;padding:12px;border:1px solid var(--blasto-line);border-radius:var(--blasto-radius-card);background:var(--blasto-surface-alt)}
+.login-card summary{cursor:pointer;font-weight:600;color:var(--blasto-ink)}
+.account-switcher{position:relative}
+.account-button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;overflow:hidden}
+.account-avatar{display:grid;place-items:center;width:100%;height:100%;background:var(--blasto-accent-soft);color:var(--blasto-accent);font-weight:700}
+.account-menu{position:absolute;right:0;top:48px;width:280px;background:var(--blasto-surface-raised);border:1px solid var(--blasto-line);border-radius:var(--blasto-radius-card);box-shadow:var(--blasto-shadow-raised);padding:10px;z-index:3}
+.account-menu button{display:block;width:100%;text-align:left;margin-top:6px}
+.account-active{padding:8px 10px 12px;border-bottom:1px solid var(--blasto-line);margin-bottom:6px}
+.account-active small{margin-top:2px}
+.account-choice{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+body.signed-out aside,body.signed-out main{display:none!important}
+body.signed-out header{justify-content:flex-end}
 @media(max-width:930px){
   aside{position:static;width:auto;margin-top:70px;padding:6px}
   nav{display:flex}nav button{text-align:center;margin:0;padding:8px}
   main{margin:0;padding:12px 22px}
   .modes{grid-template-columns:1fr}
+  .login-screen{padding:88px 16px 24px}
 }

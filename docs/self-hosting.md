@@ -4,7 +4,7 @@
 
 Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
 
-Follow the setup checklist in Core, then enter the trusted base URL in Setup and sign in with the browser. Workers, Docker, Node, VPS, AWS and Kubernetes deployments use the same v1 endpoints. Keep any base path and omit the final `/api`. Use HTTPS for public hosts. For example, with public DNS and ports 80 and 443 available, a Caddy site can obtain a public certificate automatically. Configure the Let's Encrypt ACME issuer on the server if required.
+Follow the setup checklist in Core, then enter your self-hosted Blasto URL and choose Sign in with Blasto Core. That action opens the entered URL in the system browser so the password manager can fill the customer host. A bare hostname becomes HTTPS. HTTP is allowed for localhost and 127.0.0.1. Blasto Node does not ship a hosted default URL. Sign in with QR code shows a scannable code for the Blasto mobile app. More options can sign in with a username and password. Workers, Docker, Node, VPS, AWS and Kubernetes deployments use the same v1 endpoints. Keep any base path and omit the final `/api`. Use HTTPS for public hosts. For example, with public DNS and ports 80 and 443 available, a Caddy site can obtain a public certificate automatically. Configure the Let's Encrypt ACME issuer on the server if required.
 
 ```Caddyfile
 core.example.org {
@@ -12,7 +12,7 @@ core.example.org {
 }
 ```
 
-HTTP is limited to localhost and loopback addresses for Core. The separate inference backend setting also supports LAN HTTP. Never disable TLS verification.
+HTTP is limited to localhost and loopback addresses for Core. The separate inference backend setting also supports LAN HTTP. Never disable TLS verification. After sign-in, the account is stored for the other Blasto desktop apps. Use the account menu to switch accounts, link a mobile device with a QR code, or sign out.
 
 When Core runs on localhost, it stores files in its own local folder. You do not need a File Server Node for that default path. Choose File Server Node in Setup only when you want a split-out storage machine with its own folder. Register more than one File Server Node when Core should spread file work across those disks.
 

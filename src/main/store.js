@@ -5,7 +5,7 @@ const {normalizePreference} = require('./theme')
 
 const ROLES = ['worker','model_server','file_server']
 function profile(role) {
-  return {role,node_id:'node-'+randomUUID(),core:'https://core.blasto.dev',
+  return {role,node_id:'node-'+randomUUID(),core:'',
     backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',providers:[]}
 }
 function dropRemoved(entry) {
@@ -23,7 +23,7 @@ class Store {
     this.memory = {}
     const loaded = fs.existsSync(this.file)
     this.data = loaded ? JSON.parse(fs.readFileSync(this.file,'utf8')) : {
-      language,theme_preference:'system',role:'model_server',installed:false,auto:false,
+      language,theme_preference:'system',role:'model_server',installed:false,auto:false,lastBlastoUrl:'',
       profiles:Object.fromEntries(ROLES.map(role=>[role,profile(role)])),sealed:{}
     }
     this.data.theme_preference = normalizePreference(this.data.theme_preference, this.data.theme)
@@ -37,6 +37,16 @@ class Store {
     }
     for (const entry of Object.values(this.data.profiles)) cleaned = dropRemoved(entry) || cleaned
     if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
+    if (typeof this.data.lastBlastoUrl !== 'string') this.data.lastBlastoUrl = ''
+    if (typeof this.data.nodeAccountId !== 'string') this.data.nodeAccountId = ''
+    for (const role of ROLES) {
+      if (this.data.profiles[role].core === 'https://core.blasto.dev') {
+        const previous = this.data.role
+        this.data.role = role
+        if (!this.token()) this.data.profiles[role].core = this.data.lastBlastoUrl || ''
+        this.data.role = previous
+      }
+    }
     if (loaded && cleaned) this.save()
   }
 
@@ -54,13 +64,23 @@ class Store {
     this.data.role = role
     this.save()
   }
-  token() {
-    const {role,sealed} = this.data
+  /** Saves a model server found on this computer, unless the person already chose one. */
+  useDetected({role,backend,endpoint}) {
+    const p = this.data.profiles.model_server
+    const initial = profile('model_server')
+    if (role !== 'model_server' || !backend || this.token(role)) return
+    if (p.backend !== initial.backend || p.endpoint !== initial.endpoint) return
+    Object.assign(p,{backend,endpoint})
+    this.save()
+  }
+  token(role=this.data.role) {
+    const {sealed} = this.data
+    const p = this.data.profiles[role]
     if (this.memory[role]) return this.memory[role]
     if (sealed[role] && this.secure) {
       try {
         const secret = JSON.parse(this.crypto.decryptString(Buffer.from(sealed[role],'base64')))
-        if (secret.core === this.current.core && secret.id === this.current.node_id) return secret.token
+        if (secret.core === p.core && secret.id === p.node_id) return secret.token
       } catch { return undefined }
     }
   }

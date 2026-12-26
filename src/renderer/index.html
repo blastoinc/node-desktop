@@ -2,7 +2,7 @@
 <html lang="en" data-theme="system" data-module="core">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blasto Node</title>
 <script src="theme.js"></script>
@@ -12,7 +12,60 @@
 </head>
 <body>
 <header><img src="../../assets/icon-256.png" width="33" alt=""><strong>Blasto Node</strong><small id="version"></small>
-<div class="grow"></div><select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
+<div class="grow"></div>
+<div id="accountSwitcher" class="account-switcher" hidden>
+<button type="button" id="accountButton" class="account-button" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span></button>
+<div id="accountMenu" class="account-menu" role="menu" hidden>
+<div class="account-active"><strong id="accountName"></strong><small id="accountEmail"></small><small id="accountHost"></small></div>
+<div id="accountList"></div>
+<button type="button" id="addAccount" data-t="addAccount" role="menuitem"></button>
+<button type="button" id="linkDevice" data-t="linkDevice" role="menuitem"></button>
+<button type="button" id="signOut" data-t="signOut" role="menuitem"></button>
+<button type="button" id="signOutAll" data-t="signOutAll" role="menuitem" hidden></button>
+</div>
+</div>
+<select id="language" aria-label="English / Español"><option value="en">English</option><option value="es">Español</option></select></header>
+<section id="login" class="login-screen" hidden>
+<div class="login-card">
+<img src="../../assets/icon-256.png" width="72" height="72" alt="">
+<h1 data-t="loginTitle"></h1>
+<p data-t="loginHint"></p>
+<p id="otherApp" class="feedback" data-kind="info" hidden></p>
+<form id="loginForm" method="post">
+<label><span data-t="blastoUrl"></span><input id="blastoUrl" name="url" type="text" autocomplete="url" spellcheck="false"></label>
+<button type="submit" id="signInCore" class="primary" data-t="signInCore"></button>
+</form>
+<button type="button" id="signInQr" data-t="signInQr"></button>
+<button type="button" id="retryLogin" data-t="retry" hidden></button>
+<p id="loginStatus" class="feedback" hidden></p>
+<details id="moreOptions"><summary data-t="moreOptions"></summary>
+<button type="button" id="loginTest" data-t="test"></button>
+<details id="loginLocalStack"><summary data-t="localStack"></summary>
+<p data-t="stackHint"></p>
+<label><input type="checkbox" id="loginTls"><span data-t="localTLS"></span></label>
+<label><input type="checkbox" id="loginEnableWorker" checked><span data-t="enableWorker"></span></label>
+<button type="button" id="loginLaunchStack" data-t="launchStack"></button>
+<p id="loginStackStatus" class="feedback" hidden></p>
+</details>
+<form id="passwordLogin" method="post">
+<label><span data-t="username"></span><input id="username" name="username" type="text" autocomplete="username"></label>
+<label><span data-t="password"></span><input id="password" name="password" type="password" autocomplete="current-password"></label>
+<button type="submit" data-t="signInPassword"></button>
+</form>
+<p data-t="browserHint"></p>
+</details>
+<button type="button" id="cancelAddAccount" data-t="cancelAddAccount" hidden></button>
+</div>
+</section>
+<div id="qrPanel" class="qr-overlay" hidden>
+<div class="qr-panel">
+<div id="qrImage" class="qr-image"></div>
+<p id="qrHint" data-t="qrHint"></p>
+<p id="qrCountdown"></p>
+<button type="button" id="refreshQr" data-t="refreshQr"></button>
+<button type="button" id="cancelQr" data-t="cancelQr"></button>
+</div>
+</div>
 <aside><nav><button data-view="dashboard" data-t="dashboard"></button><button data-view="setup" data-t="setup"></button><button data-view="settings" data-t="settings"></button><button data-view="docs" data-t="docs"></button><button data-view="help" data-t="help"></button></nav></aside>
 <main hidden>
 <div class="brand-bar" aria-hidden="true"></div>
