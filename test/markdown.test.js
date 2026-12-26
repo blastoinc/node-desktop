@@ -270,3 +270,13 @@ test('Two spaces or a backslash at the end of a line break it',()=>{
   assert.equal(renderMarkdown('- a  \n  b\n- **c  \n  d**'),'<ul><li>a<br>b</li><li><strong>c<br>d</strong></li></ul>')
   assert.equal(renderMarkdown('`a  \nb` c\\\\\nd'),'<p><code>a b</code> c\\ d</p>')
 })
+
+test('Code left open in a list item ends with the item',()=>{
+  assert.equal(renderMarkdown('- Run:\n  ```\n  echo one\n- Verify'),'<ul><li>Run:<pre><code>echo one</code></pre></li><li>Verify</li></ul>')
+  assert.equal(renderMarkdown('- ```\n  a\n\n  b\n\n# Next'),'<ul><li><pre><code>a\n\nb</code></pre></li></ul><h1>Next</h1>')
+  assert.equal(renderMarkdown('- a\n  - b\n    ```\n    x\n  - c\n- d'),'<ul><li>a<ul><li>b<pre><code>x</code></pre></li><li>c</li></ul></li><li>d</li></ul>')
+})
+
+test('Marks inside a link do not close emphasis around it',()=>{
+  assert.match(renderMarkdown('_Get [build](https://e.test/release_) here_'),/^<p><em>Get <a href="https:\/\/e\.test\/release_"[^>]*>build<\/a> here<\/em><\/p>$/)
+})

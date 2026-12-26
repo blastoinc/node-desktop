@@ -239,17 +239,27 @@
 
   // Reads a code block whose fence is indented by up to `indent` spaces, which are not part of the code.
   // It closes only at a fence at least as long as the opening one, so it can hold shorter fences.
-  function readFence(lines, start, indent, ticks, info) {
+  // Inside a list item, code without a closing fence ends at the first line indented no more than `itemIndent`.
+  function readFence(lines, start, indent, ticks, info, itemIndent = -1) {
     const closing = new RegExp('^\\s{0,' + (indent + 3) + '}' + ticks[0] + '{' + ticks.length + ',}\\s*$')
     const body = []
     let index = start + 1
-    while (index < lines.length && !closing.test(lines[index])) {
-      const line = lines[index++]
+    let closed = false
+    while (index < lines.length && !(closed = closing.test(lines[index]))) {
+      const line = lines[index]
+      if (line.trim() && leadingIndent(line) <= itemIndent) break
       body.push(line.slice(Math.min(indent, line.match(/^\s*/)[0].length)))
+      index++
+    }
+    if (!closed && itemIndent >= 0) {
+      while (body.length && !body[body.length - 1].trim()) {
+        body.pop()
+        index--
+      }
     }
     const language = fenceLanguage(info)
     const className = language ? ' class="language-' + language + '"' : ''
-    return {html: '<pre><code' + className + '>' + body.join('\n') + '</code></pre>', next: Math.min(index + 1, lines.length)}
+    return {html: '<pre><code' + className + '>' + body.join('\n') + '</code></pre>', next: closed ? index + 1 : index}
   }
 
   function leadingIndent(line) {
@@ -284,7 +294,7 @@
       // Code can open right after the marker.
       const opened = fenceOf(match.text)
       if (opened) {
-        const code = readFence(lines, index, lines[index].length - match.text.length, opened[2], opened[3])
+        const code = readFence(lines, index, lines[index].length - match.text.length, opened[2], opened[3], indent)
         parts = []
         chunks.push(code.html)
         index = code.next
@@ -296,7 +306,7 @@
         const fence = fenceOf(lines[next])
         if (fence && leadingIndent(lines[next]) > indent) {
           flush()
-          const code = readFence(lines, next, fence[1].length, fence[2], fence[3])
+          const code = readFence(lines, next, fence[1].length, fence[2], fence[3], indent)
           chunks.push(code.html)
           index = code.next
           continue
