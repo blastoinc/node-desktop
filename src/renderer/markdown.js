@@ -33,8 +33,9 @@
     return /^[a-z0-9_+-]+$/.test(language) ? language : ''
   }
 
-  function renderInline(escaped) {
-    const slots = []
+  function renderInline(escaped, slots) {
+    const owned = !slots
+    slots = slots || []
     const hold = html => {
       const key = '\u0000' + slots.length + '\u0000'
       slots.push(html)
@@ -46,7 +47,7 @@
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (all, label, dest) => {
       const href = safeHref(dest)
       if (!href) return all
-      return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label) + '</a>')
+      return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots) + '</a>')
     })
     text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
       const href = safeHref(dest)
@@ -60,12 +61,12 @@
       const trail = dest.slice(trimmed.length)
       return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
     })
-    text = text.replace(/~~(.+?)~~/g, (_, inner) => hold('<del>' + renderInline(inner) + '</del>'))
-    text = text.replace(/\*\*(.+?)\*\*/g, (_, inner) => hold('<strong>' + renderInline(inner) + '</strong>'))
-    text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner) + '</strong>'))
-    text = text.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner) + '</em>'))
-    text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner) + '</em>'))
-    return text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)])
+    text = text.replace(/~~(.+?)~~/g, (_, inner) => hold('<del>' + renderInline(inner, slots) + '</del>'))
+    text = text.replace(/\*\*(.+?)\*\*/g, (_, inner) => hold('<strong>' + renderInline(inner, slots) + '</strong>'))
+    text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner, slots) + '</strong>'))
+    text = text.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
+    text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots) + '</em>'))
+    return owned ? text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)]) : text
   }
 
   function splitRow(line) {

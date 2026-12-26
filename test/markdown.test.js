@@ -40,6 +40,8 @@ test('renders full Markdown for Help and Docs',()=>{
   assert.match(html,/<table>.*<th>Name<\/th>.*<td style="text-align:right">8765<\/td>.*<\/table>/)
   assert.match(html,/<a href="https:\/\/blasto.dev\/" rel="noopener noreferrer">docs<\/a>/)
   assert.match(html,/<a href="https:\/\/example.org\/" rel="noopener noreferrer">https:\/\/example.org<\/a>/)
+  assert.equal(renderMarkdown('**use `code` and [docs](https://blasto.dev)**'),
+    '<p><strong>use <code>code</code> and <a href="https://blasto.dev/" rel="noopener noreferrer">docs</a></strong></p>')
 })
 
 test('escapes raw HTML before Markdown and blocks unsafe links',()=>{
@@ -94,6 +96,7 @@ test('Help chat and Docs viewer share the Markdown renderer',()=>{
   assert.match(app,/openLink/)
   assert.doesNotMatch(app,/element\('p',result\.answer\)/)
   assert.match(main,/case 'openLink': return shell\.openExternal\(safeExternalUrl\(value\)\)/)
+  assert.match(fs.readFileSync('scripts/bundle-app.js','utf8'),/esbuild\('src\/renderer\/markdown\.js'/)
   assert.deepEqual(service.markdown.links,['http','https','mailto'])
   assert.equal(service.markdown.escapeHtml,true)
   assert.match(catalog.markdown,/HTML escaping/)
