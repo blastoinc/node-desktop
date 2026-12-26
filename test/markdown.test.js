@@ -101,3 +101,15 @@ test('Help chat and Docs viewer share the Markdown renderer',()=>{
   assert.equal(service.markdown.escapeHtml,true)
   assert.match(catalog.markdown,/HTML escaping/)
 })
+
+test('Link parentheses, escaped table pipes and very deep quotes render whole',()=>{
+  const {renderMarkdown} = require('../src/renderer/markdown.js')
+  const wiki = 'https://en.wikipedia.org/wiki/Function_(mathematics)'
+  assert.ok(renderMarkdown('[entry](' + wiki + ')').includes('<a href="' + wiki + '" rel="noopener noreferrer">entry</a></p>'))
+  assert.ok(renderMarkdown('See (' + wiki + ').').includes('>' + wiki + '</a>).</p>'))
+  assert.ok(renderMarkdown('See https://example.org/a, then').includes('>https://example.org/a</a>, then'))
+  assert.match(renderMarkdown('| a | b |\n| --- | --- |\n| x \\| y | z |'),/<td>x \| y<\/td><td>z<\/td>/)
+  const deep = renderMarkdown('> '.repeat(8000) + 'end')
+  assert.equal(deep.match(/<blockquote>/g).length,12)
+  assert.match(deep,/end<\/p>/)
+})

@@ -1,6 +1,10 @@
 (function (root) {
   const ENTITIES = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
   const SAFE_PROTOCOL = /^(https?:|mailto:)/i
+  // Deeper quotes stay plain text, so a hostile reply cannot exhaust the stack.
+  const MAX_QUOTES = 12
+  // A link address with up to two levels of balanced parentheses, then an optional title.
+  const LINK = /\[([^\]]+)\]\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)(?:\s+[^)]*)?\)/g
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ENTITIES[ch])
@@ -33,6 +37,18 @@
     return /^[a-z0-9_+-]+$/.test(language) ? language : ''
   }
 
+  // Punctuation after a bare address belongs to the sentence. A closing parenthesis stays when the address opened it.
+  function trimAddress(value) {
+    let end = value.length
+    let extra = value.split(')').length - value.split('(').length
+    while (end > 0) {
+      if (value[end - 1] === ')' && extra > 0) extra--
+      else if (!',.;:'.includes(value[end - 1])) break
+      end--
+    }
+    return value.slice(0, end)
+  }
+
   function renderInline(escaped, slots) {
     slots = slots || []
     const hold = html => {
@@ -43,7 +59,7 @@
     let text = escaped
     text = text.replace(/`([^`]+)`/g, (_, code) => hold('<code>' + code + '</code>'))
     text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt) => hold(alt))
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (all, label, dest) => {
+    text = text.replace(LINK, (all, label, dest) => {
       const href = safeHref(dest)
       if (!href) return all
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots) + '</a>')
@@ -54,9 +70,9 @@
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
     })
     text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest) => {
-      const href = safeHref(dest.replace(/[),.;:]+$/, ''))
+      const trimmed = trimAddress(dest)
+      const href = safeHref(trimmed)
       if (!href) return all
-      const trimmed = dest.replace(/[),.;:]+$/, '')
       const trail = dest.slice(trimmed.length)
       return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
     })
@@ -69,10 +85,16 @@
   }
 
   function splitRow(line) {
-    let row = line.trim()
-    if (row.startsWith('|')) row = row.slice(1)
-    if (row.endsWith('|')) row = row.slice(0, -1)
-    return row.split('|').map(cell => cell.trim())
+    const row = line.trim().replace(/^\|/, '')
+    const cells = ['']
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === '\\' && row[i + 1] === '|') {
+        cells[cells.length - 1] += '|'
+        i++
+      } else if (row[i] !== '|') cells[cells.length - 1] += row[i]
+      else if (i < row.length - 1) cells.push('')
+    }
+    return cells.map(cell => cell.trim())
   }
 
   function isTableDivider(line) {
@@ -127,7 +149,7 @@
     return {html: '<' + tag + '>' + items.join('') + '</' + tag + '>', next: index}
   }
 
-  function renderBlocks(escaped) {
+  function renderBlocks(escaped, depth = 0) {
     const lines = escaped.split('\n')
     const html = []
     let index = 0
@@ -170,13 +192,13 @@
         html.push(renderTable(header, divider, rows))
         continue
       }
-      if (/^&gt;\s?/.test(line)) {
+      if (depth < MAX_QUOTES && /^&gt;\s?/.test(line)) {
         const quoted = []
         while (index < lines.length && /^&gt;\s?/.test(lines[index])) {
           quoted.push(lines[index].replace(/^&gt;\s?/, ''))
           index++
         }
-        html.push('<blockquote>' + renderBlocks(quoted.join('\n')) + '</blockquote>')
+        html.push('<blockquote>' + renderBlocks(quoted.join('\n'), depth + 1) + '</blockquote>')
         continue
       }
       if (/^[-*+]\s+\S/.test(line)) {
