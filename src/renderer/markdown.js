@@ -300,14 +300,18 @@
     return {html: renderBlocks(body.join('\n'), depth + 1), next: index}
   }
 
-  function renderList(lines, start, ordered, depth = 0) {
+  function renderList(lines, start, ordered, depth = 0, floor = 0) {
     const items = []
     const first = listMarker(lines[start])
-    const indent = first ? first.indent : 0
+    // Where the current item's marker and text start. Markers left of `floor` belong to an outer list.
+    let indent = first ? first.indent : 0
+    let textColumn = Infinity
     let index = start
     while (index < lines.length) {
       const match = listMarker(lines[index])
-      if (!match || match.indent !== indent || match.ordered !== ordered) break
+      if (!match || match.ordered !== ordered || match.indent < floor || match.indent >= textColumn) break
+      indent = match.indent
+      textColumn = indent + lines[index].trimStart().length - match.text.length
       const chunks = []
       let parts = [match.text]
       const flush = () => {
@@ -336,14 +340,17 @@
           continue
         }
         const nested = listMarker(lines[next] || '')
-        if (nested && nested.indent > indent && depth < MAX_QUOTES) {
+        // A marker of the same kind left of this item's text starts the next item, not a list inside this one.
+        const isNextItem = nested && nested.ordered === ordered && nested.indent < textColumn
+        const isCode = nested && next > index && nested.indent >= textColumn + 4
+        if (nested && nested.indent > indent && !isNextItem && !isCode && depth < MAX_QUOTES) {
           flush()
-          const child = renderList(lines, next, nested.ordered, depth + 1)
+          const child = renderList(lines, next, nested.ordered, depth + 1, Math.min(textColumn, nested.indent))
           chunks.push(child.html)
           index = child.next
           continue
         }
-        if (next >= lines.length || nested) break
+        if (next >= lines.length || (nested && !isCode)) break
         if (leadingIndent(lines[next]) <= indent) {
           // Text on the very next line still belongs to the item.
           if (next > index || !parts.length || isBlockStart(lines[index], lines[index + 1])) break
@@ -355,7 +362,7 @@
         if (next > index || isBlockStart(inner[0], inner[1])) {
           if (depth >= MAX_QUOTES) break
           flush()
-          const rest = readItemBlocks(lines, next, indent, next > index ? width : leadingIndent(lines[next]), depth)
+          const rest = readItemBlocks(lines, next, indent, next > index ? textColumn : leadingIndent(lines[next]), depth)
           chunks.push(rest.html)
           index = rest.next
           continue
@@ -383,6 +390,20 @@
       const line = lines[index]
       if (!line.trim()) {
         index++
+        continue
+      }
+      // Four spaces or a tab before text make it code, unless it continues a paragraph.
+      if (leadingIndent(line) >= 4 && !(lines[index - 1]?.trim() && html[html.length - 1]?.startsWith('<p>'))) {
+        const body = []
+        while (index < lines.length && (!lines[index].trim() || leadingIndent(lines[index]) >= 4)) {
+          body.push(dropIndent(lines[index], 4))
+          index++
+        }
+        while (!body[body.length - 1].trim()) {
+          body.pop()
+          index--
+        }
+        html.push('<pre><code>' + body.join('\n') + '</code></pre>')
         continue
       }
       // Up to three spaces before a block do not change what it is.
@@ -430,20 +451,6 @@
           index = list.next
           continue
         }
-      }
-      // Four spaces or a tab before text make it code, unless it continues a paragraph.
-      if (leadingIndent(line) >= 4) {
-        const body = []
-        while (index < lines.length && (!lines[index].trim() || leadingIndent(lines[index]) >= 4)) {
-          body.push(dropIndent(lines[index], 4))
-          index++
-        }
-        while (!body[body.length - 1].trim()) {
-          body.pop()
-          index--
-        }
-        html.push('<pre><code>' + body.join('\n') + '</code></pre>')
-        continue
       }
       const paragraph = [line]
       index++
