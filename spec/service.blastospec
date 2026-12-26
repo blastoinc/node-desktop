@@ -13,7 +13,9 @@
     "roles":["model_server","worker","file_server"],
     "fileServer":{"role":"file_server","default":false,"directory":"storage"},
     "routes":["/api/auth/me","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask"],
-    "compatibility":"Accept additive responses and tolerate missing optional routes."
+    "compatibility":"Accept additive responses and tolerate missing optional routes.",
+    "register":{"optionalFields":["machine_hash"],"machineHash":"SHA-256 of blasto-machine-v1 plus OS name and lowercase hardware UUID. The raw UUID never leaves the computer. Omit the field when the UUID is unavailable."},
+    "free":{"machine_already_claimed":"Show Sign in and See plans. Sign in uses the attempted profile and Core URL. See plans opens a validated HTTPS upgrade URL, including query strings.","FREE_PREMIUM_LIMIT":"Show the daily limit message and See plans. Reset is midnight UTC."}
   },
   "localStack":{
     "entryPoints":["stack","--local-stack"],
@@ -23,7 +25,15 @@
     "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
     "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
   },
-  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference"],
+  "machineId":{
+    "macos":"IOPlatformUUID from ioreg -rd1 -c IOPlatformExpertDevice",
+    "windows":"HKLM\\SOFTWARE\\Microsoft\\Cryptography MachineGuid from the 64-bit registry view",
+    "linux":"/etc/machine-id then /var/lib/dbus/machine-id",
+    "osNames":{"darwin":"macos","win32":"windows","linux":"linux"},
+    "hash":"SHA-256(\"blasto-machine-v1:\" + os + \":\" + uuid.trim().toLowerCase())",
+    "missing":null
+  },
+  "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash"],
   "theme":{
     "setting":"theme_preference",
     "values":["system","light","dark"],

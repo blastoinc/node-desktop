@@ -50,3 +50,29 @@ for (const role of ['worker','model_server','file_server']) test('account to rev
   assert.deepEqual(calls[3],['/api/nodes/n/heartbeat','POST','Bearer join',{cpu_percent:10}])
   assert.deepEqual(calls[4],['/api/nodes/n/revoke','POST','Bearer account',{}])
 })
+test('register sends a machine hash and omits it when the ID is missing', async () => {
+  const hash = 'a'.repeat(64)
+  const bodies = []
+  const request = async (_url, options) => {
+    bodies.push(JSON.parse(options.body))
+    return Response.json({ok:true})
+  }
+  const profile = {node_id:'n', role:'worker', labels:[], max_concurrency:1, providers:['local'], workspace:'/tmp'}
+  await new CoreClient('https://example.org', request, async () => hash).register('join', profile)
+  await new CoreClient('https://example.org', request, async () => null).register('join', profile)
+  await new CoreClient('https://example.org', request, async () => 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890').register('join', profile)
+  assert.equal(bodies[0].machine_hash, hash)
+  assert.equal(bodies[1].machine_hash, undefined)
+  assert.equal(bodies[2].machine_hash, undefined)
+  assert.equal(JSON.stringify(bodies).includes('A1B2C3D4'), false)
+})
+test('maps claimed machine and daily free limit errors', async () => {
+  const claimed = new CoreClient('https://example.org', async () =>
+    Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))
+  await assert.rejects(claimed.register('join', {node_id:'n', role:'worker', labels:[], max_concurrency:1, providers:[], workspace:'/tmp'}),
+    err => err.code === 'machine_already_claimed' && err.message === 'machineClaimed' && err.upgradeUrl === 'https://blasto.dev/plans?plan=pro')
+  const limited = new CoreClient('https://example.org', async () =>
+    Response.json({code:'FREE_PREMIUM_LIMIT'}, {status:402}))
+  await assert.rejects(limited.heartbeat('join', 'n', {cpu_percent:1}),
+    err => err.code === 'FREE_PREMIUM_LIMIT' && err.message === 'freeLimit')
+})

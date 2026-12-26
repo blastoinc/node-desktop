@@ -135,6 +135,10 @@ function update({data:next,view:page,notice:key}) {
   }
   $("billing").hidden = !next.locked
   $("renew").hidden = !next.canRenew
+  $("freeLimit").hidden = !(next.claimed || next.limited)
+  $("freeLimitCopy").textContent = next.claimed ? next.t.machineClaimed : next.limited ? next.t.freeLimit : ''
+  $("freeSignIn").hidden = !next.claimed
+  $("seePlans").hidden = !(next.claimed || next.limited)
   const locale = next.language!==data?.language
   const changed = next.profile.node_id!==data?.profile.node_id
   data = next
@@ -292,6 +296,8 @@ api.subscribe(update)
 call('state').then(data=>update({data}))
 click('renew',()=>call('renew'))
 click('recheck',()=>call('recheck'))
+click('freeSignIn',()=>call('signIn',profile()))
+click('seePlans',()=>call('seePlans'))
 click('launchStack',async()=>{
   $('launchStack').disabled = true
   notice(t.waiting,'info')

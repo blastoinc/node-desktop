@@ -76,6 +76,8 @@ function state() {
   const {status,metrics,last,logs} = runtime
   return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,canRenew:!!runtime.billing?.renewUrl,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,logs,profile:store.current,
+    claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
+    canUpgrade:!!runtime.free,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
 }
 function publish(view,notice) {
@@ -119,7 +121,14 @@ async function register(p,credential,kind) {
   const token = kind === 'save' ? store.token() :
     kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
   const resume = runtime.status !== 'stopped'
-  if (token) await client.register(token,{...p,...await sample(p)})
+  if (token) {
+    try { await client.register(token,{...p,...await sample(p)}) }
+    catch (err) {
+      if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') err.profile = p
+      throw err
+    }
+  }
+  runtime.free = null
   store.update(p,token)
   if (resume && token) start(client,p,token)
   publish(kind === 'save' ? 'settings':'finish','saved')
@@ -133,6 +142,23 @@ async function execute(action,value) {
     case 'renew':
       if (!runtime.billing?.renewUrl) throw Error('invalid')
       return shell.openExternal(runtime.billing.renewUrl)
+    case 'seePlans': {
+      if (runtime.free?.upgradeUrl) return shell.openExternal(runtime.free.upgradeUrl)
+      return shell.openExternal(normalizeUrl(runtime.free?.base || p.core))
+    }
+    case 'signIn': {
+      const attempted = value ? validate(value) : (runtime.free?.profile || p)
+      if (token) {
+        runtime.stop()
+        runtime.metrics = runtime.last = undefined
+        store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
+      }
+      const recovery = token ? {...attempted,localMode:undefined,node_id:store.current.node_id} : attempted
+      runtime.free = null
+      await shell.openExternal(auth.begin(recovery))
+      publish('setup')
+      return
+    }
     case 'recheck': {
       const locked = runtime.billing
       if (!locked) return
@@ -203,6 +229,10 @@ async function command(action,value) {
     return await dispatch(action,value)
   } catch (err) {
     if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
+    if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
+      runtime.hold(err)
+      publish()
+    }
     throw err
   }
 }

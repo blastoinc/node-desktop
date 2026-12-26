@@ -15,7 +15,7 @@ Each mode has an independent ID and token. Switching stops the previous heartbea
 
 ## Compatibility and security
 
-Browser login opens the Core base page with `state` and `redirect_uri`. Desktop SSO deployments must return `blasto-node://auth/callback?state=…&token=…` within five minutes. On Core versions that only issue browser sessions, use the GUI token option. Help falls back locally on missing routes. Model registration includes Core's endpoint_url field. Worker reports include nested telemetry.
+Browser login opens the Core base page with `state` and `redirect_uri`. Desktop SSO deployments must return `blasto-node://auth/callback?state=…&token=…` within five minutes. On Core versions that only issue browser sessions, use the GUI token option. Help falls back locally on missing routes. Model registration includes Core's endpoint_url field. Worker reports include nested telemetry. Registration may include an optional `machine_hash`. Desktop reads the OS hardware UUID locally, hashes it, and never sends the raw identifier. If this computer already used Blasto Free with another account, sign in to that account or see plans. A daily free limit resets at midnight UTC.
 
 For manual connections, only the node token is retained. Electron safeStorage encrypts it when supported by the OS. Without a secure key store the token stays in memory and a new ID is allocated on relaunch. Revoke old registrations in Core. Use Settings to revoke with a management credential or disconnect locally. Keep secrets out of labels and paths.
 
