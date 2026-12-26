@@ -77,6 +77,13 @@ class CoreClient {
   }
   me(token) { return this.call('auth/me',token) }
   mint(token,role) { return this.call('nodes/tokens',token,{role}) }
+  async licenseStatus(token) {
+    try { return await this.call('license/status',token) }
+    catch (err) {
+      if (err.code === 'LICENSE_SUSPENDED') throw err
+      return null
+    }
+  }
   async register(token,p) {
     const {node_id,role,labels,max_concurrency,backend,endpoint,models,active_requests,providers,workspace,storage} = p
     const capabilities = {os:process.platform,arch:process.arch,max_concurrency}
@@ -95,4 +102,4 @@ class CoreClient {
   revoke(token,id) { return this.call('nodes/'+encodeURIComponent(id)+'/revoke',token,{}) }
   ask(token,data) { return this.call('help/ask',token,data) }
 }
-module.exports = {CoreClient,normalizeUrl}
+module.exports = {CoreClient,normalizeUrl,httpsUrl}

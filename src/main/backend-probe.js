@@ -22,4 +22,10 @@ function detect() {
   return Promise.all(Object.entries(defaults).filter(([,port]) => port)
     .map(([name,port]) => probe(name,'http://127.0.0.1:'+port)))
 }
-module.exports = {probe,detect,defaults}
+async function detectRole() {
+  const found = await detect()
+  const model = found.find(result => result.models.length) || found.find(result => result.reachable)
+  if (model) return {role:'model_server',backend:model.backend,endpoint:model.endpoint,models:model.models}
+  return {role:'worker'}
+}
+module.exports = {probe,detect,detectRole,defaults}

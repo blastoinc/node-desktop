@@ -6,7 +6,8 @@ const {CoreClient,normalizeUrl} = require('./core-client')
 const {Auth,mint} = require('./auth')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
-const {detect,probe,defaults} = require('./backend-probe')
+const {detect,detectRole,probe,defaults} = require('./backend-probe')
+const {adminUrl,setupChecklistUrl} = require('./links')
 const {ask,guides} = require('../shared/help')
 const {search} = require('../shared/bm25')
 const menu = require('./menu')
@@ -60,7 +61,7 @@ async function installStack(value) {
   publish('dashboard')
   await start(client,p,token)
 }
-let win,store,quitting,busy
+let win,store,quitting,busy,licenseKey='licenseUnknown',detectedRole
 const runtime = new Runtime(()=>publish())
 const send = data => win?.webContents.send('node:event',data)
 
@@ -73,12 +74,27 @@ function applyNativeTheme() {
 }
 function state() {
   const {language,theme_preference,auto,installed} = store.data
-  const {status,metrics,last,logs} = runtime
+  const {status,metrics,last} = runtime
   return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
-    locked:!!runtime.billing,canRenew:!!runtime.billing?.renewUrl,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,logs,profile:store.current,
+    locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
-    canUpgrade:!!runtime.free,
+    canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
     registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion()}
+}
+async function refreshLicense() {
+  const token = store.token()
+  if (runtime.billing) { licenseKey = 'licensePaused'; return }
+  if (!token) { licenseKey = 'licenseUnknown'; return }
+  try {
+    const result = await coreFor(store.current.core).licenseStatus(token)
+    if (!result) licenseKey = 'licenseUnknown'
+    else if (result.valid === false || result.status === 'suspended_unpaid') licenseKey = 'licensePaused'
+    else if (result.valid === true || result.status === 'active' || result.status === 'grace') licenseKey = 'licenseActive'
+    else licenseKey = 'licenseUnknown'
+  } catch (err) {
+    if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
+    licenseKey = runtime.billing ? 'licensePaused' : 'licenseUnknown'
+  }
 }
 function publish(view,notice) {
   if (!win || win.isDestroyed()) return
@@ -97,7 +113,9 @@ function validate(input) {
   const {role,node_id} = store.current
   const core = normalizeUrl(input.core)
   if (store.token() && core !== store.current.core) throw Error('disconnectFirst')
-  const {max_concurrency,labels,providers,workspace,backend,storage} = input
+  const max_concurrency = Number.isInteger(input.max_concurrency) ? input.max_concurrency : store.current.max_concurrency
+  const labels = Array.isArray(input.labels) ? input.labels : store.current.labels
+  const {providers,workspace,backend,storage} = input
   const valid = list => Array.isArray(list) && list.every(v=>typeof v === 'string' && v.length<=128)
   if (!Number.isInteger(max_concurrency) || max_concurrency<1 || !valid(labels)) throw Error('invalid')
   const p = {role,node_id,core,max_concurrency,labels}
@@ -131,6 +149,7 @@ async function register(p,credential,kind) {
   runtime.free = null
   store.update(p,token)
   if (resume && token) start(client,p,token)
+  await refreshLicense()
   publish(kind === 'save' ? 'settings':'finish','saved')
 }
 async function execute(action,value) {
@@ -138,10 +157,11 @@ async function execute(action,value) {
   const token = store.token()
   const client = coreFor(p.core)
   switch (action) {
-    case 'stack': return installStack(value)
-    case 'renew':
-      if (!runtime.billing?.renewUrl) throw Error('invalid')
-      return shell.openExternal(runtime.billing.renewUrl)
+    case 'stack': return installStack({...value,mode:stack.config().mode})
+    case 'admin':
+      return shell.openExternal(adminUrl(p.core))
+    case 'setupChecklist':
+      return shell.openExternal(setupChecklistUrl(value || p.core))
     case 'seePlans': {
       if (runtime.free?.upgradeUrl) return shell.openExternal(runtime.free.upgradeUrl)
       return shell.openExternal(normalizeUrl(runtime.free?.base || p.core))
@@ -162,12 +182,17 @@ async function execute(action,value) {
     case 'recheck': {
       const locked = runtime.billing
       if (!locked) return
-      if (locked.base === p.core && token) return start(client,p,token)
+      if (locked.base === p.core && token) {
+        await start(client,p,token)
+        await refreshLicense()
+        return
+      }
       await coreFor(locked.base).discover()
       if (runtime.billing === locked) {
         runtime.billing = null
         runtime.stop()
       }
+      await refreshLicense()
       return
     }
     case 'theme':
@@ -180,7 +205,6 @@ async function execute(action,value) {
       store.data.language = value
       menu(catalogs[value],open)
       break
-    case 'clear': runtime.logs = []; publish(); return
     case 'select':
       auth.pending = null
       runtime.stop()
@@ -200,6 +224,7 @@ async function execute(action,value) {
       if (!token) throw Error('needsToken')
       if (action === 'restart') runtime.stop()
       start(client,p,token)
+      await refreshLicense()
       return
     case 'stop': runtime.stop(); return
     case 'revoke':
@@ -238,10 +263,18 @@ async function command(action,value) {
 }
 async function dispatch(action,value) {
   switch (action) {
-    case 'state': return state()
+    case 'state':
+      await refreshLicense()
+      return state()
     case 'folder': return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]
     case 'test': await coreFor(value).discover(); return true
     case 'detect': return detect()
+    case 'detectRole': {
+      const result = await detectRole()
+      detectedRole = result.role
+      publish()
+      return result
+    }
     case 'probe': return probe(value.backend,value.endpoint)
     case 'search': return search(guides[store.data.language],value)
     case 'ask': {

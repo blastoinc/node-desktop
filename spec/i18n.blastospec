@@ -6,7 +6,7 @@
   "supportedLanguages":["en","es"],
   "locales":{"en":"en-US","es":"es-ES"},
   "negotiation":["savedPreference","app.getLocale()","en"],
-  "surfaces":["setup","localStack","billingLocked","machineClaimed","freeLimit","dashboard","settings","appearance","menus","tray","logs","docs","help"],
+  "surfaces":["setup","localStack","billingLocked","machineClaimed","freeLimit","dashboard","status","license","settings","appearance","menus","tray","docs","help"],
   "catalog":"src/shared/locales/{language}.json",
   "placeholder":"{name}",
   "keyParity":true,
