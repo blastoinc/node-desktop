@@ -162,7 +162,7 @@
 
   function isBlockStart(line, next) {
     return !line.trim() || /^```/.test(line) || /^#{1,6}\s+\S/.test(line) || /^&gt;\s?/.test(line) ||
-      /^[-*+]\s+\S/.test(line) || /^\d+\.\s+\S/.test(line) ||
+      Boolean(listMarker(line)) ||
       (line.includes('|') && next && isTableDivider(next))
   }
 
@@ -302,9 +302,11 @@
       const marker = listMarker(line)
       if (marker) {
         const list = renderList(lines, index, marker.ordered)
-        html.push(list.html)
-        index = list.next
-        continue
+        if (list.next > index) {
+          html.push(list.html)
+          index = list.next
+          continue
+        }
       }
       const paragraph = [line]
       index++
