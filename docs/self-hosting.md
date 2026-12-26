@@ -16,6 +16,8 @@ HTTP is limited to localhost and loopback addresses for Core. The separate infer
 
 When Core runs on localhost, it stores files in its own local folder. You do not need a File Server Node for that default path. Choose File Server Node in Setup only when you want a split-out storage machine with its own folder. Register more than one File Server Node when Core should spread file work across those disks.
 
+On macOS and Linux, a compute node can run jobs for this Core. Install the `blasto-node` command, then select Run jobs on this computer in Setup or Settings. Desktop starts it with --control-plane, --node-id and --execute, and passes the node token only through the environment. The worker stops when you pause or remove the connection, when Core refuses the token, or when Desktop quits. A short network problem does not stop it, because it renews its own leases. To serve several Cores from one computer, choose Connect another Vibe on the dashboard. Each connection needs its own folder.
+
 ## Local deployment prerequisites
 
 Desktop uses the local service definitions from Blasto Core #39.
@@ -33,11 +35,11 @@ To pass an API token to Core, set `CORE_API_TOKEN`. If it is empty or unset, Com
 
 ## Start and renew
 
-Open Setup, expand Local Docker stack, then start the services. Alternatively launch the desktop executable with `--local-stack`. Core defaults to http://localhost:8765 and Command Center to http://localhost:8084. Both local modes use BLASTO_LOCAL_MODE=true. Select HTTPS or set BLASTO_LOCAL_TLS=true for https://core.localhost on ports 80 and 443. Caddy uses internal TLS. Verify the CA fingerprint before approving system trust. This grants broad trust on the machine. The helper uses macOS Keychain, Windows certutil or Debian-style pkexec and update-ca-certificates. Some browsers require a separate trust import. Disconnect an existing worker before changing its Core URL.
+Open Setup, expand Local Docker stack, then start the services. Alternatively launch the desktop executable with `--local-stack`. Core defaults to http://localhost:8765 and Command Center to http://localhost:8084. Both local modes use BLASTO_LOCAL_MODE=true. Select HTTPS or set BLASTO_LOCAL_TLS=true for https://core.localhost on ports 80 and 443. Caddy uses internal TLS. Verify the CA fingerprint before approving system trust. This grants broad trust on the machine. The helper uses macOS Keychain, Windows certutil or Debian-style pkexec and update-ca-certificates. Some browsers require a separate trust import. Disconnect an existing local worker before changing its Core URL. When this computer already works for another Core, the local worker gets a connection of its own and both keep running.
 
 Caddy publishes only on IPv4 loopback. It routes /api/ to Core and opens Command Center in the default browser after discovery. The default host worker uses the signed-in user's home and CLI sessions. Sign in to Claude, Codex and other installed CLIs as that user. Set BLASTO_WORKER_MODE=docker for an isolated worker with a shared workspace and no host OAuth directories. Both modes forward API keys with the suffix _API_KEY for ANTHROPIC, OPENAI, XAI, GEMINI, GOOGLE, GROQ, MISTRAL, FIREWORKS, DEEPSEEK, OPENROUTER, AZURE_OPENAI, TOGETHER. They also forward AWS_BEARER_TOKEN_BEDROCK. Availability depends on the worker and installed tools. Docker administrators can inspect container environments. Clear the worker checkbox or set BLASTO_ENABLE_LOCAL_WORKER=false to skip automatic registration and execution.
 
-Desktop starts the worker after a successful authenticated heartbeat. Both modes use the loopback control plane with --node-id local --execute. Desktop stops execution on revocation, heartbeat failure or 45 seconds without refresh.
+Desktop starts the worker after a successful authenticated heartbeat. Both modes use the loopback control plane with --node-id local --execute. For this local worker, Desktop stops execution on revocation, heartbeat failure or 45 seconds without refresh.
 
 HTTP 402 with LICENSE_SUSPENDED stops the worker. Open Blasto Admin to manage the license, then check again. Retry setup if registration was interrupted. No volumes or profiles are deleted. Follow the setup checklist in Core. Blasto Node only connects this computer.
 

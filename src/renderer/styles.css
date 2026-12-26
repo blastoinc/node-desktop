@@ -195,6 +195,8 @@ article p{color:var(--blasto-ink)}
 .qr-panel button{width:100%;margin-top:8px}
 .login-card details{margin-top:18px;text-align:left;padding:12px;border:1px solid var(--blasto-line);border-radius:var(--blasto-radius-card);background:var(--blasto-surface-alt)}
 .login-card summary{cursor:pointer;font-weight:600;color:var(--blasto-ink)}
+.connection{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--blasto-line)}
+.connection .grow{min-width:200px}
 .account-switcher{position:relative}
 .account-button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;overflow:hidden}
 .account-avatar{display:grid;place-items:center;width:100%;height:100%;background:var(--blasto-accent-soft);color:var(--blasto-accent);font-weight:700}

@@ -11,7 +11,7 @@ module.exports = function update(t,status,open,command,quit) {
   tray.setToolTip(label)
   tray.setContextMenu(Menu.buildFromTemplate([
     {label,enabled:false},
-    ...['start','stop','restart'].map(id=>({label:t[id],click:()=>command(id).catch(()=>open('setup'))})),
+    ...['start','stop','restart'].map(id=>({label:t[id],click:()=>command(id+'All').catch(()=>open('setup'))})),
     {type:'separator'},
     ...['dashboard','docs','help'].map(id=>({label:t[id],click:()=>open(id)})),
     {label:t.quit,click:quit}

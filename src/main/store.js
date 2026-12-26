@@ -4,9 +4,25 @@ const {randomUUID} = require('node:crypto')
 const {normalizePreference} = require('./theme')
 
 const ROLES = ['worker','model_server','file_server']
+// What belongs to one connected Vibe. The connection on screen sits at the top level of the settings, where
+// older versions read it. The others wait in `parked` and keep running.
+const CONNECTION = ['role','profiles','sealed','nodeAccountId','paused']
 function profile(role) {
   return {role,node_id:'node-'+randomUUID(),core:'',
-    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',providers:[]}
+    backend:'ollama',endpoint:'http://127.0.0.1:11434',workspace:'',storage:'',providers:[],
+    ...(role === 'worker' ? {runJobs:true} : {})}
+}
+// A new connection on the same computer has the same tools, but never the same folder, ID or token.
+function another({role,profiles}) {
+  const next = Object.fromEntries(ROLES.map(role=>[role,profile(role)]))
+  const {worker,model_server:{backend,endpoint}} = profiles
+  Object.assign(next.worker,{providers:[...(worker.providers || [])],runJobs:worker.runJobs !== false})
+  Object.assign(next.model_server,{backend,endpoint})
+  return {role,profiles:next,sealed:{},nodeAccountId:'',paused:false}
+}
+// Without an account, the Core is all that names a connection.
+function keyOf({role,profiles,nodeAccountId}) {
+  return nodeAccountId || 'computer|' + profiles[role].core
 }
 function dropRemoved(entry) {
   if (!entry || typeof entry !== 'object') return false
@@ -39,6 +55,16 @@ class Store {
     if (!ROLES.includes(this.data.role) || !this.data.profiles[this.data.role]) this.data.role = 'model_server'
     if (typeof this.data.lastBlastoUrl !== 'string') this.data.lastBlastoUrl = ''
     if (typeof this.data.nodeAccountId !== 'string') this.data.nodeAccountId = ''
+    this.waiting = {}
+    this.data.paused = !!this.data.paused
+    this.data.parked = Object.fromEntries(Object.entries(this.data.parked || {})
+      .filter(([,entry])=>ROLES.includes(entry?.role) && ROLES.every(role=>entry.profiles?.[role])))
+    for (const entry of Object.values(this.data.parked)) {
+      entry.sealed ||= {}
+      // Without secure storage the token is gone, so a new registration needs a new ID.
+      for (const role of ROLES) if (entry.temporary?.[role]) entry.profiles[role].node_id = 'node-'+randomUUID()
+      entry.temporary = {}
+    }
     for (const role of ROLES) {
       if (this.data.profiles[role].core === 'https://core.blasto.dev') {
         const previous = this.data.role
@@ -74,9 +100,11 @@ class Store {
     this.save()
   }
   token(role=this.data.role) {
-    const {sealed} = this.data
-    const p = this.data.profiles[role]
-    if (this.memory[role]) return this.memory[role]
+    return this.tokenOf(this.data,this.memory,role)
+  }
+  tokenOf({sealed,profiles},memory,role) {
+    const p = profiles[role]
+    if (memory?.[role]) return memory[role]
     if (sealed[role] && this.secure) {
       try {
         const secret = JSON.parse(this.crypto.decryptString(Buffer.from(sealed[role],'base64')))
@@ -84,11 +112,85 @@ class Store {
       } catch { return undefined }
     }
   }
+  seal(p,token) {
+    return this.crypto.encryptString(JSON.stringify({core:p.core,id:p.node_id,token})).toString('base64')
+  }
+  registered(entry,memory) {
+    return [entry.role,...ROLES].filter((role,i,all)=>all.indexOf(role) === i && this.tokenOf(entry,memory,role))
+  }
+  /** The Core of the connection on screen, whichever of its roles is registered. */
+  get core() { return this.data.profiles[this.registered(this.data,this.memory)[0] || this.data.role].core }
+  /** Every registered connection, the one on screen first. */
+  connections() {
+    const list = [[keyOf(this.data),this.data,this.memory,true],
+      ...Object.entries(this.data.parked).map(([key,entry])=>[key,entry,this.waiting[key],false])]
+    return list.flatMap(([key,entry,memory,active])=>{
+      const roles = this.registered(entry,memory)
+      return roles.length ? [{key,active,owner:entry.nodeAccountId,paused:!!entry.paused,profile:entry.profiles[roles[0]],
+        token:this.tokenOf(entry,memory,roles[0]),profiles:roles.map(role=>entry.profiles[role])}] : []
+    })
+  }
+  /** The key of the first parked connection that passes the test. */
+  find(test) {
+    return Object.keys(this.data.parked).find(key=>{
+      const entry = this.data.parked[key]
+      return test(entry.nodeAccountId,entry.profiles[entry.role].core,entry)
+    })
+  }
+  /** Puts the connection on screen aside and leaves an empty one in its place. */
+  park() {
+    const entry = Object.fromEntries(CONNECTION.map(name=>[name,this.data[name]]))
+    entry.role = this.registered(this.data,this.memory)[0] || entry.role
+    const key = keyOf(entry)
+    this.data.parked[key] = {...entry,temporary:this.temporary}
+    this.waiting[key] = this.memory
+    this.renew()
+    return key
+  }
+  /** Starts an empty connection on screen, with the tools of the last one but not its folders. */
+  renew() {
+    Object.assign(this.data,another(this.data))
+    delete this.data.lastOwner
+    this.memory = {}
+    this.temporary = {}
+    this.save()
+  }
+  /** Brings a parked connection to the screen in place of the one there. */
+  open(key) {
+    const {temporary,...entry} = this.data.parked[key]
+    Object.assign(this.data,entry)
+    delete this.data.lastOwner
+    this.memory = this.waiting[key] || {}
+    this.temporary = temporary || {}
+    this.remove(key)
+  }
+  /** Saves a registered worker that is not on screen, in a connection of its own unless one is named. */
+  place(p,token,key) {
+    const entry = this.data.parked[key] || {...another(this.data),temporary:{}}
+    entry.role = 'worker'
+    entry.profiles.worker = p
+    key ||= keyOf(entry)
+    if (this.secure) entry.sealed.worker = this.seal(p,token)
+    entry.temporary.worker = !this.secure
+    this.data.parked[key] = entry
+    this.waiting[key] = {...this.waiting[key],worker:token}
+    this.save()
+    return key
+  }
+  remove(key) {
+    delete this.data.parked[key]
+    delete this.waiting[key]
+    this.save()
+  }
+  pause(key,paused) {
+    const entry = this.data.parked[key] || this.data
+    entry.paused = paused
+    this.save()
+  }
   update(p,token) {
     const {role,sealed,profiles} = this.data
     if (p.role !== role) throw Error('role')
-    const secret = {core:p.core,id:p.node_id,token}
-    if (token && this.secure) sealed[role] = this.crypto.encryptString(JSON.stringify(secret)).toString('base64')
+    if (token && this.secure) sealed[role] = this.seal(p,token)
     else delete sealed[role]
     this.memory[role] = token
     this.temporary[role] = !!token && !this.secure

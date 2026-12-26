@@ -1,4 +1,5 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
+const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
 const {Store,ROLES} = require('./store')
@@ -7,7 +8,8 @@ const {SharedAccounts,accountId} = require('./shared-accounts')
 const {svg,approvePayload,linkPayload} = require('./qr')
 const {Auth,mint} = require('./auth')
 const {
-  Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,linkSource,signedInProfile
+  Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,sameCore,ownsConnection,
+  linkSource,signedInProfile
 } = require('./account-flow')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
@@ -22,47 +24,66 @@ const {PREFERENCES,resolveTheme,canvasColor} = require('./theme')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
+const {canRunJobs,worker} = require('./worker-process')
+const {folderOf,folderTaken,placeName,defaultFolder,overall} = require('./connections')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
 const auth = new Auth()
 const turns = new Turns()
 let accounts,sessionToken,loginError=false,addingAccount=false,syncQueued=false,qrSession=null,qrTimer=null
-function start(client,p,token) {
-  const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
-    runtime.stop()
-    runtime.status = 'error'
-    runtime.push()
+function executorFor(target,p,token) {
+  if (p.localMode) return stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
+    target.stop()
+    target.status = 'error'
+    target.push()
   }) : undefined
-  return runtime.start(client,p,token,executor)
+  if (p.role === 'worker' && p.runJobs && canRunJobs) return worker(p,token,target.push)
+}
+function start(client,p,token,target=runtime) {
+  return target.start(client,p,token,executorFor(target,p,token))
 }
 async function installStack(value) {
   const owner = nodeAccountId()
   const c = stack.config(value)
-  const existing = store.data.profiles.worker
-  if (c.worker && (!existing.localMode || existing.core !== c.core) && (store.data.sealed.worker || store.memory.worker))
+  // The local worker gets a connection of its own when the one on screen belongs to another Core.
+  const parked = store.find((_owner,_core,entry)=>entry.profiles.worker.localMode)
+  const onScreen = store.data.profiles.worker
+  const existing = parked ? store.data.parked[parked].profiles.worker : onScreen
+  const beside = !!parked || !onScreen.localMode && (!!store.token('worker') || !!owner && !sameCore(c.core,accounts.active()))
+  if (c.worker && existing.localMode && existing.core !== c.core && (parked || store.token('worker')))
     throw Error('disconnectFirst')
+  // A refusal of the local Core must not lock the connection on screen.
+  const refused = err=>{ throw beside ? Error(err.message) : err }
   if (store.current.localMode) runtime.stop()
+  if (parked) background.get(parked)?.stop()
   const {client,token} = await stack.install(stackDir,c,async fingerprint=>{
     const t = catalogs[store.data.language]
     const answer = await dialog.showMessageBox(win,{type:'warning',message:t.trustCA,detail:fingerprint,
       buttons:[t.trustCA,t.cancelTrust],defaultId:1,cancelId:1})
     return answer.response===0
-  })
+  }).catch(refused)
   await shell.openExternal(c.tls?c.core:'http://localhost:8084')
   delete store.data.managedWorker
   if (!c.worker) {
     if (existing.localMode) {
       delete existing.localMode
+      delete existing.runJobs
     }
     store.save()
     return
   }
   const workspace = path.join(stackDir,'workspace')
-  require('node:fs').mkdirSync(workspace,{recursive:true,mode:0o700})
-  const p = {...existing,node_id:'local',localPort:c.port,core:c.core,workspace,localMode:c.mode,
+  fs.mkdirSync(workspace,{recursive:true,mode:0o700})
+  const p = {...existing,role:'worker',node_id:'local',localPort:c.port,core:c.core,workspace,localMode:c.mode,
     providers:['claude','codex','gemini','xai','openai','anthropic',...Object.keys(stack.keys(process.env)).map(k=>k==='AWS_BEARER_TOKEN_BEDROCK'?'bedrock':k.slice(0,-8).toLowerCase())]}
   p.providers = [...new Set(p.providers)]
-  await client.register(token,p)
+  await client.register(token,p).catch(refused)
+  if (beside) {
+    const key = store.place(p,token,parked)
+    publish('dashboard')
+    await startBackground(key,p,token)
+    return
+  }
   auth.pending = null
   runtime.stop()
   store.select('worker')
@@ -73,7 +94,10 @@ async function installStack(value) {
   await start(client,p,token)
 }
 let win,store,quitting,licenseKey='licenseUnknown',detectedRole
-const runtime = new Runtime(()=>publish())
+const newRuntime = () => new Runtime(()=>publish())
+let runtime = newRuntime()
+// The loop of each connection that is not on screen, by its key in the settings.
+const background = new Map()
 const send = data => win?.webContents.send('node:event',data)
 
 function appearance() {
@@ -115,21 +139,22 @@ function anyNodeToken() {
 function sessionCore() {
   return accounts?.active()?.coreUrl || accounts?.active()?.baseUrl || store.data.lastBlastoUrl || store.current.core
 }
+// Answers whether another connection is on screen now.
 async function rememberAccount(core,token) {
   const me = await coreFor(core).me(token)
   if (me.authenticated === false) throw Error('401')
   // This sign-in is complete, so one still open in the browser no longer counts.
   auth.pending = null
-  // A refused registration leaves its warning without a node token.
-  if (anyNodeToken()) await dropNodeSession()
-  else retireRuntime()
   const identity = identityFrom(me,token,core)
   const account = accounts.upsert({...identity,alternateId:accountId(core,'node:' + identity.subject)})
   sessionToken = token
   loginError = false
   addingAccount = false
+  const changed = showConnection(account)
+  // Signing in again replaces a registration that no longer works.
+  if (anyNodeToken() && runtime.status !== 'connected') await dropNodeSession()
   applyCore(core)
-  return account
+  return changed
 }
 async function endSessions(list) {
   const results = await Promise.all(list.map(account=>{
@@ -150,19 +175,66 @@ function nodeAccountId() {
   return personKey(accounts?.active())
 }
 function nodeCredentialsMatch() {
-  // Tokens saved before owners were recorded have none, and stay with the first account seen here.
-  if (!anyNodeToken() || !store.data.nodeAccountId) return true
+  if (!anyNodeToken()) return true
+  // Tokens saved before owners were recorded have none, and stay with the first account of their Core seen here.
+  if (!store.data.nodeAccountId) return !accounts?.active() || sameCore(store.core,accounts.active())
   return ownsNode(store.data.nodeAccountId,accounts?.active())
+}
+function claimConnection() {
+  if (!anyNodeToken() || !nodeAccountId() || store.data.nodeAccountId) return
+  store.data.nodeAccountId = nodeAccountId()
+  store.save()
+}
+function bring(key) {
+  runtime.stop()
+  store.open(key)
+  runtime = background.get(key) || newRuntime()
+  background.delete(key)
+}
+// Puts the connection of this account on screen. The one that was there keeps running in the background.
+function showConnection(account) {
+  licenseKey = 'licenseUnknown'
+  if (anyNodeToken() && nodeCredentialsMatch()) {
+    claimConnection()
+    return false
+  }
+  const former = store.data.nodeAccountId || store.data.lastOwner
+  const kept = anyNodeToken()
+  if (kept) {
+    background.set(store.park(),runtime)
+    runtime = newRuntime()
+  } else retireRuntime()
+  const key = store.find((owner,core)=>ownsConnection(owner,core,account))
+  if (key) bring(key)
+  // The folder of a person who signed out does not pass to the next one.
+  else if (!kept && former && !ownsNode(former,account)) store.renew()
+  else if (!kept) return false
+  claimConnection()
+  return true
+}
+function forget(key) {
+  keepManaged(store.data.parked[key].profiles.worker)
+  background.get(key)?.stop()
+  background.delete(key)
+  store.remove(key)
+}
+// A connection ends with the last saved account of its owner, also when another Blasto app signed that person out.
+function pruneConnections() {
+  const saved = accounts.data.accounts
+  for (const [key,{nodeAccountId:owner}] of Object.entries(store.data.parked))
+    if (owner && !saved.some(account=>ownsNode(owner,account))) forget(key)
+  if (accounts.active() || anyNodeToken()) return
+  // With nobody signed in, a connection that needs no account is the one left to show.
+  const key = store.find(owner=>!owner)
+  if (key) bring(key)
 }
 async function reconcileNodeAccount() {
   if (nodeCredentialsMatch()) {
-    if (anyNodeToken() && nodeAccountId() && !store.data.nodeAccountId) {
-      store.data.nodeAccountId = nodeAccountId()
-      store.save()
-    }
+    claimConnection()
     return false
   }
-  await dropNodeSession()
+  if (accounts?.active()) showConnection(accounts.active())
+  else await dropNodeSession()
   return true
 }
 async function restoreShared() {
@@ -208,6 +280,8 @@ function managedWorker(p) {
 }
 // A profile that still needs its folder or providers goes to setup without registering a node.
 async function registerAccount(p,token) {
+  // The account came back to a connection that is still registered.
+  if (store.token()) { publish('dashboard'); return }
   const managed = managedWorker(p)
   if (managed) return register(managed.profile,managed.token,'node')
   if (!profileReady(p)) { publish('setup'); return }
@@ -251,8 +325,8 @@ async function pollQr() {
   }
   qrTimer = setTimeout(()=>{ pollQr().catch(()=>{}) },1500)
 }
-function keepManaged() {
-  const {core,localPort,localMode,workspace,providers} = store.data.profiles.worker
+function keepManaged(p=store.data.profiles.worker) {
+  const {core,localPort,localMode,workspace,providers} = p
   if (localMode) store.data.managedWorker = {core,localPort,localMode,workspace,providers}
 }
 function retireRuntime() {
@@ -263,6 +337,7 @@ async function dropNodeSession() {
   auth.pending = null
   retireRuntime()
   const current = store.data.role
+  store.data.lastOwner = store.data.nodeAccountId || store.data.lastOwner
   keepManaged()
   for (const role of ROLES) {
     store.data.role = role
@@ -271,15 +346,50 @@ async function dropNodeSession() {
   }
   store.data.role = current
   store.data.nodeAccountId = ''
+  store.data.paused = false
   store.save()
 }
-async function adoptAccount(account) {
+async function adoptAccount(account,chosen=false) {
   sessionToken = nodeCredential(account)
-  await dropNodeSession()
+  showConnection(account)
   if (account) applyCore(account.coreUrl || account.baseUrl)
-  if (!sessionToken) return
+  if (!sessionToken || anyNodeToken()) return
+  // A change made in another Blasto app does not add this computer to one more Core by itself.
+  if (!chosen && store.connections().length) return
   try { await registerAccount(store.current,sessionToken) }
   catch (err) { noteFailure(err) }
+}
+function runtimeOf({key,active}) {
+  if (active) return runtime
+  if (!background.has(key)) background.set(key,newRuntime())
+  return background.get(key)
+}
+function startBackground(key,p,token) {
+  return start(coreFor(p.core),p,token,runtimeOf({key}))
+}
+// The connection on screen starts with the role shown there, as its own Start button does.
+function startConnection(connection) {
+  const p = connection.active ? store.current : connection.profile
+  const token = connection.active ? store.token() : connection.token
+  if (!token) throw Error('needsToken')
+  start(coreFor(p.core),p,token,runtimeOf(connection))
+}
+function connectionNamed(key) {
+  const found = store.connections().find(connection=>connection.key === key)
+  if (!found) throw Error('invalid')
+  return found
+}
+function publicConnections() {
+  return store.connections().map(connection=>{
+    const {key,active,owner,paused,profile} = connection
+    const {status,executor} = runtimeOf(connection)
+    const account = owner && accounts?.data.accounts.find(saved=>ownsNode(owner,saved))
+    return {key,active,paused,status,role:profile.role,place:placeName(profile.core),folder:folderOf(profile),
+      email:account?.email || '',account:account?.id || '',problem:executor?.problem || ''}
+  })
+}
+function otherProfiles() {
+  return store.connections().filter(({active})=>!active).flatMap(({profiles})=>profiles)
 }
 function state() {
   const {language,theme_preference,auto,installed,lastBlastoUrl} = store.data
@@ -287,7 +397,9 @@ function state() {
   const shared = accounts ? accounts.publicState() : {accounts:[],active:null,activeAccountId:null}
   const signed = signedIn()
   const current = currentAccount()
-  return {stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
+  const connections = publicConnections()
+  return {connections,overall:connections.length ? overall(connections.map(({status})=>status)) : status,canRunJobs,
+    problem:runtime.executor?.problem || '',folder:defaultFolder(app.getPath('home'),store.current.core,otherProfiles()),stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
     canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
@@ -325,7 +437,7 @@ async function refreshLicense() {
 function publish(view,notice) {
   if (!win || win.isDestroyed()) return
   const data = state()
-  tray(data.t,data.status,open,command,()=>app.quit())
+  tray(data.t,data.overall,open,command,()=>app.quit())
   send({data,view,notice})
 }
 function open(view) {
@@ -349,7 +461,7 @@ function validate(input) {
   if (role === 'worker') {
     if (!path.isAbsolute(workspace) || !valid(providers) || !providers.length) throw Error('invalid')
     if (store.current.localMode && (core !== store.current.core || workspace !== store.current.workspace)) throw Error('invalid')
-    return {...p,workspace,providers,localPort:store.current.localPort,localMode:store.current.localMode}
+    return {...p,workspace,providers,runJobs:input.runJobs === true,localPort:store.current.localPort,localMode:store.current.localMode}
   }
   if (role === 'file_server') {
     if (!path.isAbsolute(storage)) throw Error('invalid')
@@ -365,6 +477,9 @@ async function register(p,credential,kind) {
   const client = coreFor(p.core)
   if (store.token() && kind !== 'save') throw Error('disconnectFirst')
   if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
+  const folder = folderOf(p)
+  if (folderTaken(folder,otherProfiles())) throw Error('folderInUse')
+  if (folder) try { fs.mkdirSync(folder,{recursive:true,mode:0o700}) } catch { throw Error('invalid') }
   const token = kind === 'save' ? store.token() :
     kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
   const resume = runtime.status !== 'stopped'
@@ -378,6 +493,7 @@ async function register(p,credential,kind) {
   runtime.free = null
   store.update(p,token)
   store.data.nodeAccountId = token ? owner : store.data.nodeAccountId
+  if (token) delete store.data.lastOwner
   store.save()
   if (resume && token) start(client,p,token)
   await refreshLicense()
@@ -547,7 +663,7 @@ async function execute(action,value) {
     case 'switchAccount': {
       stopQr()
       accounts.activate(value)
-      await adoptAccount(currentAccount())
+      await adoptAccount(currentAccount(),true)
       publish(store.token() ? 'dashboard' : 'setup')
       return
     }
@@ -560,6 +676,7 @@ async function execute(action,value) {
       sessionToken = null
       await dropNodeSession()
       const ending = endSessions(leaving)
+      pruneConnections()
       if (next) await adoptAccount(next)
       const confirmed = await ending
       publish(next ? (store.token() ? 'dashboard' : 'setup') : undefined,confirmed ? undefined : 'signOutUnconfirmed')
@@ -571,6 +688,7 @@ async function execute(action,value) {
       sessionToken = null
       addingAccount = false
       await dropNodeSession()
+      pruneConnections()
       publish(undefined,await endSessions(leaving) ? undefined : 'signOutUnconfirmed')
       return
     }
@@ -580,8 +698,10 @@ async function execute(action,value) {
     }
     case 'callback': {
       try {
-        await rememberAccount(value.profile.core,value.token)
-        return await registerAccount(signedInProfile(value.profile,store.current),value.token)
+        const {core} = value.profile
+        const changed = await rememberAccount(core,value.token)
+        // What the person entered belongs to the connection that was on screen then.
+        return await registerAccount(changed ? {...store.current,core} : signedInProfile(value.profile,store.current),value.token)
       } catch (err) {
         loginError = true
         publish()
@@ -595,16 +715,54 @@ async function execute(action,value) {
       if (!token) throw Error('needsToken')
       if (!client) throw Error('url')
       if (action === 'restart') runtime.stop()
+      store.pause('',false)
       start(client,p,token)
       await refreshLicense()
       return
     case 'stop': runtime.stop(); return
+    case 'startAll':
+    case 'restartAll': {
+      // A connection the person paused stays paused, unless they start everything.
+      const all = store.connections().filter(({paused})=>value !== 'login' && action === 'startAll' || !paused)
+      if (!all.length && value !== 'login') throw Error('needsToken')
+      for (const connection of all) {
+        if (connection.active && !store.token()) continue
+        store.pause(connection.key,false)
+        startConnection(connection)
+      }
+      await refreshLicense()
+      return
+    }
+    case 'stopAll':
+      for (const target of [runtime,...background.values()]) target.stop()
+      return
+    case 'startConnection': {
+      const connection = connectionNamed(value)
+      store.pause(value,false)
+      startConnection(connection)
+      return
+    }
+    case 'pauseConnection': {
+      const connection = connectionNamed(value)
+      store.pause(value,true)
+      runtimeOf(connection).stop()
+      return
+    }
+    case 'removeConnection': {
+      const {active,profiles} = connectionNamed(value)
+      if (active) await dropNodeSession()
+      else forget(value)
+      if (profiles.some(({localMode})=>localMode)) delete store.data.managedWorker
+      store.save()
+      publish(active ? 'setup' : undefined,'saved')
+      return
+    }
     case 'revoke':
       if (!client) throw Error('url')
       await client.revoke(value.trim() || token,p.node_id)
       // Fall through to remove local credentials only after success.
     case 'disconnect':
-      if (p.role === 'worker') delete store.data.managedWorker
+      if (p.role === 'worker' && store.data.managedWorker?.core === p.core) delete store.data.managedWorker
       auth.pending = null
       runtime.stop()
       runtime.metrics = runtime.last = undefined
@@ -699,16 +857,17 @@ async function ready() {
   accounts = new SharedAccounts()
   await restoreShared()
   await reconcileNodeAccount()
+  pruneConnections()
   if (sessionToken && !anyNodeToken()) await adoptAccount(currentAccount())
   applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
-  const background = process.argv.includes('--background')
+  const atLogin = process.argv.includes('--background')
   win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:false,
     backgroundColor:canvasColor(appearance()),
     icon:paths.asset('icon-256.png'),
     webPreferences:{preload:paths.preload,contextIsolation:true,nodeIntegration:false,sandbox:true,
       additionalArguments:['--blasto-theme-preference='+store.data.theme_preference]}})
-  win.once('ready-to-show',()=>{ if (!background) win.show() })
+  win.once('ready-to-show',()=>{ if (!atLogin) win.show() })
   nativeTheme.on('updated',()=>{
     applyNativeTheme()
     publish()
@@ -736,7 +895,7 @@ async function ready() {
   publish()
   if (process.argv.includes('--local-stack')) {
     await command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
-  } else if (background && store.token()) await command('start',undefined,true)
+  } else if (atLogin) await command('startAll','login',true)
 }
 async function syncShared() {
   if (!accounts || syncQueued) return
@@ -756,12 +915,13 @@ async function syncShared() {
       if (accounts.active()) await reconcileNodeAccount()
       else if (before || store.data.nodeAccountId) await dropNodeSession()
     }
+    pruneConnections()
     publish()
   })
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('before-quit',()=>{ quitting = true; runtime.stop() })
+  app.on('before-quit',()=>{ quitting = true; for (const target of [runtime,...background.values()]) target.stop() })
   app.on('activate',()=>open())
   app.on('open-url',(event,url)=>{event.preventDefault(); receive(url)})
   app.on('second-instance',(_,args)=>{

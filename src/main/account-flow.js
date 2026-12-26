@@ -30,10 +30,16 @@ function nodeCredential(account) {
 }
 // Names a person on one Core. Other apps save their workspace in the account ID, so the ID differs between apps.
 // Host names and emails ignore case, but two Cores can differ only in the case of their path.
-function keyFor(core,email) {
+function addressOf(core) {
   let address = String(core || '')
   try { address = new URL(address).href } catch {}
-  return address.replace(/\/+$/,'') + '|' + email.toLowerCase()
+  return address.replace(/\/+$/,'')
+}
+function keyFor(core,email) {
+  return addressOf(core) + '|' + email.toLowerCase()
+}
+function sameCore(core,account) {
+  return !!core && !!account && addressOf(core) === addressOf(account.coreUrl || account.baseUrl)
 }
 function personKey(account) {
   if (!account) return ''
@@ -54,6 +60,10 @@ function ownsNode(owner,account) {
   const split = owner.indexOf('|')
   return !!account.email && split > 0 && keyFor(owner.slice(0,split),owner.slice(split + 1)) === personKey(account)
 }
+// A connection without an owner, such as the worker installed on this computer, goes with any account of its Core.
+function ownsConnection(owner,core,account) {
+  return owner ? ownsNode(owner,account) : sameCore(core,account)
+}
 // A credential goes only to the Core that issued it, whichever role is selected.
 function linkSource(account,profile,token) {
   const credential = accountCredential(account)
@@ -64,4 +74,4 @@ function linkSource(account,profile,token) {
 function signedInProfile(pending,current) {
   return {...pending,node_id:current.node_id,localMode:current.localMode,localPort:current.localPort}
 }
-module.exports = {Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,linkSource,signedInProfile}
+module.exports = {Turns,accountCredential,nodeCredential,personKey,accountsOfPerson,accountForNode,ownsNode,sameCore,ownsConnection,linkSource,signedInProfile}
