@@ -29,6 +29,33 @@ test('isolated sandbox and restricted bridge',()=>{
   assert.doesNotMatch(preload,/invoke\(action|require\('node:/)
   assert.match(preload,/data-theme/)
 })
+test('only the latest sign-in attempt can finish',async()=>{
+  const main = fs.readFileSync('src/main/index.js','utf8')
+  const between = (from,to)=>main.slice(main.indexOf(from) + from.length,main.indexOf(to,main.indexOf(from)))
+  const auth = new Auth()
+  const link = ()=>'blasto-node://auth/callback?token=y&state=' + new URL(auth.begin({core:'https://example.org'})).searchParams.get('state')
+  const commands = []
+  let stopped = 0
+  const stopQr = ()=>{ stopped++ }
+  // Starting a QR code ends the browser sign-in, even while Core is still creating the code.
+  const start = new Function('auth','stopQr','normalizeBlastoUrl','store','coreFor','publish',
+    'let loginError\nreturn async value=>{' + between("case 'startQrLogin': {","case 'startQrLink'").replace(/\}\s*$/,'') + '}')(
+    auth,stopQr,value=>value,{data:{},save() {}},()=>({qrCreate:async()=>{ throw Error('offline') }}),()=>{})
+  const old = link()
+  const starting = start('https://example.org')
+  assert.equal(auth.consume(old),undefined)
+  await assert.rejects(starting,{message:'offline'})
+  // A finished browser sign-in ends an open QR code.
+  const receive = new Function('auth','stopQr','open','command','let loginError\nreturn link=>{' + between('function receive(link) {','\nasync function ready') .replace(/\}\s*$/,'') + '}')(
+    auth,stopQr,()=>{},async(...args)=>{ commands.push([args[0],stopped]) })
+  receive(old)
+  assert.deepEqual([stopped,commands],[0,[]])
+  receive(link())
+  assert.deepEqual([stopped,commands],[1,[['callback',1]]])
+  assert.match(between("case 'switchAccount': {","case 'signOutAccount'"),/^\s*stopQr\(\)/)
+  assert.match(between("case 'cancelAddAccount':","case 'switchAccount'"),/stopQr\(\)/)
+  assert.match(between('async function rememberAccount(','async function endSessions'),/auth\.pending = null/)
+})
 test('renderer state never includes shared account tokens',()=>{
   const main = fs.readFileSync('src/main/index.js','utf8')
   const html = fs.readFileSync('src/renderer/index.html','utf8')

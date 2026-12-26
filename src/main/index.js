@@ -118,6 +118,8 @@ function sessionCore() {
 async function rememberAccount(core,token) {
   const me = await coreFor(core).me(token)
   if (me.authenticated === false) throw Error('401')
+  // This sign-in is complete, so one still open in the browser no longer counts.
+  auth.pending = null
   // A refused registration leaves its warning without a node token.
   if (anyNodeToken()) await dropNodeSession()
   else retireRuntime()
@@ -409,6 +411,7 @@ async function execute(action,value) {
       }
       const recovery = token ? {...attempted,localMode:undefined,node_id:store.current.node_id} : attempted
       runtime.free = null
+      stopQr()
       await shell.openExternal(auth.begin(recovery))
       publish('setup')
       return
@@ -448,6 +451,7 @@ async function execute(action,value) {
       return
     case 'browser':
       if (token) throw Error('disconnectFirst')
+      stopQr()
       await shell.openExternal(auth.begin(validate(value)))
       return
     case 'signInCore': {
@@ -487,6 +491,8 @@ async function execute(action,value) {
       }
     }
     case 'startQrLogin': {
+      // The latest way to sign in replaces the one still open in the browser.
+      auth.pending = null
       try {
         const core = normalizeBlastoUrl(value)
         store.data.lastBlastoUrl = core
@@ -532,11 +538,13 @@ async function execute(action,value) {
       return
     case 'cancelAddAccount':
       auth.pending = null
+      stopQr()
       addingAccount = false
       loginError = false
       publish()
       return
     case 'switchAccount': {
+      stopQr()
       accounts.activate(value)
       await adoptAccount(currentAccount())
       publish(store.token() ? 'dashboard' : 'setup')
@@ -677,6 +685,8 @@ async function dispatch(action,value,wait) {
 function receive(link) {
   const result = auth.consume(link)
   if (!result) return
+  // An approval of a QR code that is still open must not switch accounts again.
+  stopQr()
   open()
   command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
