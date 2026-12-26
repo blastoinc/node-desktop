@@ -230,6 +230,8 @@ function update({data:next,view:page,notice:key}) {
   $('version').textContent = 'v'+data.version
   if (locale) document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t[el.dataset.t])
   if (changed || page==='finish' || page==='settings') fill()
+  // Login can open setup without changing the node ID. Fill only an empty Core field.
+  else if (!$('core').value) $('core').value = data.profile.core || data.lastBlastoUrl || ''
   if (changed || locale) $('messages').replaceChildren()
   if (page==='profile') navigate(view)
   else if (page==='finish') navigate('setup',3)
