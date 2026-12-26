@@ -1,8 +1,8 @@
 (function (root) {
   const ENTITIES = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
   const SAFE_PROTOCOL = /^(https?:|mailto:)/i
-  // Deeper quotes stay plain text, so a hostile reply cannot exhaust the stack.
-  const MAX_QUOTES = 12
+  // Deeper quotes and lists stay plain text, so a hostile reply cannot exhaust the stack.
+  const MAX_DEPTH = 12
   // A link address with up to two levels of balanced parentheses, then an optional title.
   const LINK = /\[([^\]]+)\]\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)(?:\s+[^)]*)?\)/g
 
@@ -37,13 +37,24 @@
     return /^[a-z0-9_+-]+$/.test(language) ? language : ''
   }
 
+  // The emphasis marks that the text before an address opened and has not closed.
+  function openMarks(before) {
+    const count = pattern => (before.match(pattern) || []).length
+    return ['*', '_', '~'].filter(mark => {
+      const run = '\\' + mark + '+'
+      return count(new RegExp('(?:^|[\\s(*_~])' + run + '(?=[^\\s*_~])', 'g')) >
+        count(new RegExp('[^\\s*_~]' + run + '(?=$|[^\\w*_~])', 'g'))
+    }).join('')
+  }
+
   // Punctuation and closing emphasis after a bare address belong to the sentence. A closing parenthesis stays when the address opened it.
-  function trimAddress(value) {
+  function trimAddress(value, before) {
+    const outside = ',.;:' + (/[*_~][),.;:]*$/.test(value) ? openMarks(before) : '')
     let end = value.length
     let extra = value.split(')').length - value.split('(').length
     while (end > 0) {
       if (value[end - 1] === ')' && extra > 0) extra--
-      else if (!',.;:*_~'.includes(value[end - 1])) break
+      else if (!outside.includes(value[end - 1])) break
       end--
     }
     return value.slice(0, end)
@@ -69,8 +80,8 @@
       if (!href) return all
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
     })
-    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest) => {
-      const trimmed = trimAddress(dest)
+    text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, at, whole) => {
+      const trimmed = trimAddress(dest, whole.slice(0, at + lead.length))
       const href = safeHref(trimmed)
       if (!href) return all
       const trail = dest.slice(trimmed.length)
@@ -142,39 +153,39 @@
     return {html: '<pre><code' + className + '>' + body.join('\n') + '</code></pre>', next: Math.min(index + 1, lines.length)}
   }
 
-  function renderList(lines, start, ordered) {
+  function renderList(lines, start, ordered, depth) {
     const items = []
     const pattern = ordered ? /^\d+\.\s+(.*)$/ : /^[-*+]\s+(.*)$/
+    const indentOf = line => line.match(/^\s*/)[0].length
     let index = start
     while (index < lines.length) {
       const match = lines[index].match(pattern)
       if (!match) break
-      const chunks = []
-      let parts = [match[1]]
-      const flush = () => {
-        if (parts.length) chunks.push(renderInline(parts.join(' ')))
-        parts = []
-      }
       index++
+      // Everything indented below the marker belongs to the item. Code keeps its blank lines.
+      const inside = []
       while (index < lines.length) {
-        // A blank line stays inside the item only when an indented code block follows it.
         let next = index
         while (next < lines.length && !lines[next].trim()) next++
-        const fence = (lines[next] || '').match(/^(\s+)```(.*)$/)
-        if (fence) {
-          flush()
-          const code = readFence(lines, next, fence[1].length, fence[2])
-          chunks.push(code.html)
+        if (next === lines.length || !indentOf(lines[next])) break
+        if (/^\s*```/.test(lines[next])) {
+          const code = readFence(lines, next, 0, '')
+          inside.push(...lines.slice(index, code.next))
           index = code.next
-          continue
+        } else {
+          inside.push(...lines.slice(index, next + 1))
+          index = next + 1
         }
-        if (!lines[index].trim() || pattern.test(lines[index]) ||
-          isBlockStart(lines[index], lines[index + 1]) || !/^\s+/.test(lines[index])) break
-        parts.push(lines[index].trim())
-        index++
       }
-      flush()
-      items.push('<li>' + chunks.join('') + '</li>')
+      const parts = [match[1]]
+      let from = 0
+      while (from < inside.length && (depth >= MAX_DEPTH || !isBlockStart(inside[from].trim(), (inside[from + 1] || '').trim())))
+        parts.push(inside[from++].trim())
+      const rest = inside.slice(from)
+      const first = rest.find(line => line.trim())
+      const indent = first ? indentOf(first) : 0
+      const nested = first ? renderBlocks(rest.map(line => line.slice(Math.min(indent, indentOf(line)))).join('\n'), depth + 1) : ''
+      items.push('<li>' + renderInline(parts.join(' ')) + nested + '</li>')
     }
     const tag = ordered ? 'ol' : 'ul'
     const first = ordered ? Number(lines[start].match(/^\d{1,9}/)[0]) : 1
@@ -224,7 +235,7 @@
         html.push(renderTable(header, divider, rows))
         continue
       }
-      if (depth < MAX_QUOTES && /^&gt;\s?/.test(line)) {
+      if (depth < MAX_DEPTH && /^&gt;\s?/.test(line)) {
         const quoted = []
         while (index < lines.length && /^&gt;\s?/.test(lines[index])) {
           quoted.push(lines[index].replace(/^&gt;\s?/, ''))
@@ -234,13 +245,13 @@
         continue
       }
       if (/^[-*+]\s+\S/.test(line)) {
-        const list = renderList(lines, index, false)
+        const list = renderList(lines, index, false, depth)
         html.push(list.html)
         index = list.next
         continue
       }
       if (/^\d+\.\s+\S/.test(line)) {
-        const list = renderList(lines, index, true)
+        const list = renderList(lines, index, true, depth)
         html.push(list.html)
         index = list.next
         continue
