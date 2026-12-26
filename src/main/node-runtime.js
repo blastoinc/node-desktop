@@ -10,26 +10,20 @@ class Runtime {
   constructor(push,telemetry=collect) {
     this.push = push
     this.collect = telemetry
-    this.logs = []
     this.status = 'stopped'
     this.generation = 0
-  }
-  log(key,level='info') {
-    this.logs.push({at:Date.now(),key,level})
-    if (this.logs.length > 250) this.logs.shift()
-    this.push()
   }
   lock(error) {
     this.billing = error
     this.stop()
     this.status = "billingLocked"
-    this.log("billingLocked","error")
+    this.push()
   }
   hold(error) {
     this.free = error
     this.stop()
     this.status = 'error'
-    this.log(error.message,'error')
+    this.push()
   }
   stop() {
     this.executor?.stop()
@@ -37,7 +31,7 @@ class Runtime {
     clearTimeout(this.timer)
     this.generation++
     this.status = 'stopped'
-    this.log('stopped')
+    this.push()
   }
   start(client,p,token,executor) {
     this.executor?.stop()
@@ -45,7 +39,7 @@ class Runtime {
     clearTimeout(this.timer)
     const generation = ++this.generation
     this.status = 'starting'
-    this.log('starting')
+    this.push()
     let activeJobs = 0
     const tick = async () => {
       let delay = 20000
@@ -66,8 +60,7 @@ class Runtime {
         this.free = null
         this.last = Date.now()
         this.status = 'connected'
-        this.log('heartbeat')
-        if (metrics.reachable === false) this.log('offline','warn')
+        this.push()
       } catch (err) {
         if (generation !== this.generation) return
         executor?.stop()
@@ -80,7 +73,7 @@ class Runtime {
           return
         }
         this.status = 'error'
-        this.log('failed','error')
+        this.push()
         if (['401','403'].includes(err.message)) return
       }
       if (generation === this.generation) this.timer = setTimeout(tick,delay)

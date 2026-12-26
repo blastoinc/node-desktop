@@ -40,11 +40,9 @@
   "setupDefaults":{
     "signIn":"browser",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional.",
-    "hidden":["labels","max_concurrency","workerMode","accountToken","nodeJoinToken"],
-    "labels":[],
-    "max_concurrency":1
+    "hidden":["workerMode","accountToken","nodeJoinToken"]
   },
-  "dashboard":{"status":"one plain status line","logs":"internal only"},
+  "dashboard":{"status":"one plain status line"},
   "theme":{
     "setting":"theme_preference",
     "values":["system","light","dark"],

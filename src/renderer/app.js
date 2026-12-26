@@ -68,8 +68,7 @@ function fill() {
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),
-    labels:data.profile.labels,max_concurrency:data.profile.max_concurrency}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers')}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
