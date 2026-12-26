@@ -121,7 +121,13 @@ async function register(p,credential,kind) {
   const token = kind === 'save' ? store.token() :
     kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
   const resume = runtime.status !== 'stopped'
-  if (token) await client.register(token,{...p,...await sample(p)})
+  if (token) {
+    try { await client.register(token,{...p,...await sample(p)}) }
+    catch (err) {
+      if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') err.profile = p
+      throw err
+    }
+  }
   runtime.free = null
   store.update(p,token)
   if (resume && token) start(client,p,token)
@@ -137,17 +143,19 @@ async function execute(action,value) {
       if (!runtime.billing?.renewUrl) throw Error('invalid')
       return shell.openExternal(runtime.billing.renewUrl)
     case 'seePlans': {
-      const target = runtime.free?.upgradeUrl || runtime.free?.base || p.core
-      return shell.openExternal(normalizeUrl(target))
+      if (runtime.free?.upgradeUrl) return shell.openExternal(runtime.free.upgradeUrl)
+      return shell.openExternal(normalizeUrl(runtime.free?.base || p.core))
     }
     case 'signIn': {
+      const attempted = value ? validate(value) : (runtime.free?.profile || p)
       if (token) {
         runtime.stop()
         runtime.metrics = runtime.last = undefined
         store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
       }
+      const recovery = token ? {...attempted,localMode:undefined,node_id:store.current.node_id} : attempted
       runtime.free = null
-      await shell.openExternal(auth.begin(store.current))
+      await shell.openExternal(auth.begin(recovery))
       publish('setup')
       return
     }

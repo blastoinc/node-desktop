@@ -296,7 +296,7 @@ api.subscribe(update)
 call('state').then(data=>update({data}))
 click('renew',()=>call('renew'))
 click('recheck',()=>call('recheck'))
-click('freeSignIn',()=>call('signIn'))
+click('freeSignIn',()=>call('signIn',profile()))
 click('seePlans',()=>call('seePlans'))
 click('launchStack',async()=>{
   $('launchStack').disabled = true
