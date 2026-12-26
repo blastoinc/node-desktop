@@ -151,6 +151,7 @@ class Store {
   renew() {
     Object.assign(this.data,another(this.data))
     delete this.data.lastOwner
+    delete this.data.openedBeside
     this.memory = {}
     this.temporary = {}
     this.save()
@@ -160,6 +161,7 @@ class Store {
     const {temporary,...entry} = this.data.parked[key]
     Object.assign(this.data,entry)
     delete this.data.lastOwner
+    delete this.data.openedBeside
     this.memory = this.waiting[key] || {}
     this.temporary = temporary || {}
     this.remove(key)

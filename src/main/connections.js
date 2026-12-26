@@ -35,11 +35,13 @@ function placeName(core) {
   } catch { return '' }
 }
 // A folder named after the Vibe's address, so each one starts with its own.
+// Without room under Blasto, the person has to choose one.
 function defaultFolder(home,core,profiles = []) {
   const name = placeName(core).replace(/[^A-Za-z0-9.-]+/g,'-').replace(/^[.-]+|[.-]+$/g,'')
-  if (!name) return ''
+  const base = path.join(home,'Blasto')
+  if (!name || profiles.some(p=>folderOf(p) && inside(real(folderOf(p)),real(base)))) return ''
   for (let i = 1; ; i++) {
-    const folder = path.join(home,'Blasto',i === 1 ? name : name + '-' + i)
+    const folder = path.join(base,i === 1 ? name : name + '-' + i)
     if (!folderTaken(folder,profiles)) return folder
   }
 }

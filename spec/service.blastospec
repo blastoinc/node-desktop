@@ -38,7 +38,7 @@
   "connections":{
     "unit":"One connection for each account and Core. Each has its own profiles, node IDs, tokens, folder, heartbeat and worker process. All of them run at the same time.",
     "storage":"settings.json keeps the connection on screen at the top level, where older versions read it, and the others under parked. Tokens stay in safeStorage or session memory.",
-    "switch":"Changing the account changes the connection on screen. The other one keeps running. A change made in another Blasto app never registers one more connection by itself.",
+    "switch":"Changing the account changes the connection on screen. The other one keeps running. A change made in another Blasto app never registers one more connection by itself. Open works for every connection. One that has no account stays on screen until the active account changes.",
     "end":"Signing out removes the connections of that person. Remove deletes the local token and keeps the folder and the registration in Core.",
     "folder":"Suggest a new folder under ~/Blasto named after the Core. Refuse a folder that another connection uses, contains or is inside of. Create folders with mode 0700.",
     "controls":["open","start","pause","remove"],

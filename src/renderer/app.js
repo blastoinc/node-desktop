@@ -213,7 +213,7 @@ function connectionButton(key,title,fn) {
   return button
 }
 function connectionRow(connection) {
-  const {key,active,status,place,email,role,folder,account,problem} = connection
+  const {key,active,status,place,email,role,folder,problem} = connection
   const title = [place,email].filter(Boolean).join(' · ')
   const row = element('div','')
   row.className = 'connection'
@@ -225,7 +225,7 @@ function connectionRow(connection) {
   pill.className = 'pill'
   pill.dataset.kind = STATUS_KIND[status]
   row.append(about,pill)
-  if (!active && account) row.append(connectionButton('openConnection',title,()=>call('switchAccount',account)))
+  if (!active) row.append(connectionButton('openConnection',title,()=>call('openConnection',key)))
   row.append(status === 'stopped'
     ? connectionButton('startConnection',title,()=>call('startConnection',key))
     : connectionButton('pauseConnection',title,()=>call('pauseConnection',key)))

@@ -35,6 +35,9 @@ test('each new connection gets a folder named after its Core',t=>{
   const taken = [{role:'worker',workspace:folder},{role:'file_server',storage:folder + '-2'},{role:'model_server'}]
   assert.equal(defaultFolder(home,'https://core.example.org:8443/team',taken),folder + '-3')
   assert.equal(defaultFolder(home,'',taken),'')
+  // A connection that already uses the home folder leaves nothing to suggest.
+  for (const workspace of [home,path.join(home,'Blasto')])
+    assert.equal(defaultFolder(home,'https://core.example.org',[{role:'worker',workspace}]),'')
   assert.deepEqual(taken.map(folderOf),[folder,folder + '-2',''])
   assert.equal(folderTaken('',taken),false)
 })

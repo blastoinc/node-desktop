@@ -177,13 +177,24 @@ function nodeAccountId() {
 function nodeCredentialsMatch() {
   if (!anyNodeToken()) return true
   // Tokens saved before owners were recorded have none, and stay with the first account of their Core seen here.
-  if (!store.data.nodeAccountId) return !accounts?.active() || sameCore(store.core,accounts.active())
+  // One the person opened from the list stays on screen until the active account changes.
+  if (!store.data.nodeAccountId) return !accounts?.active() || sameCore(store.core,accounts.active()) ||
+    store.data.openedBeside === nodeAccountId()
   return ownsNode(store.data.nodeAccountId,accounts?.active())
 }
+// A connection on screen that belongs to no account, although someone is signed in to another Core.
+function standsAlone() {
+  return anyNodeToken() && !store.data.nodeAccountId && !!store.data.openedBeside
+}
 function claimConnection() {
-  if (!anyNodeToken() || !nodeAccountId() || store.data.nodeAccountId) return
+  if (!anyNodeToken() || store.data.nodeAccountId || !sameCore(store.core,accounts?.active())) return
   store.data.nodeAccountId = nodeAccountId()
   store.save()
+}
+function setAside() {
+  if (!anyNodeToken()) return retireRuntime()
+  background.set(store.park(),runtime)
+  runtime = newRuntime()
 }
 function bring(key) {
   runtime.stop()
@@ -194,16 +205,14 @@ function bring(key) {
 // Puts the connection of this account on screen. The one that was there keeps running in the background.
 function showConnection(account) {
   licenseKey = 'licenseUnknown'
+  delete store.data.openedBeside
   if (anyNodeToken() && nodeCredentialsMatch()) {
     claimConnection()
     return false
   }
   const former = store.data.nodeAccountId || store.data.lastOwner
   const kept = anyNodeToken()
-  if (kept) {
-    background.set(store.park(),runtime)
-    runtime = newRuntime()
-  } else retireRuntime()
+  setAside()
   const key = store.find((owner,core)=>ownsConnection(owner,core,account))
   if (key) bring(key)
   // The folder of a person who signed out does not pass to the next one.
@@ -211,6 +220,11 @@ function showConnection(account) {
   else if (!kept) return false
   claimConnection()
   return true
+}
+// After the last token of the connection on screen is gone, the one of the active account takes its place.
+function settle() {
+  if (!anyNodeToken() && accounts.active()) showConnection(accounts.active())
+  publish(store.token() ? 'dashboard' : 'setup')
 }
 function forget(key) {
   keepManaged(store.data.parked[key].profiles.worker)
@@ -385,7 +399,7 @@ function publicConnections() {
     const {status,executor} = runtimeOf(connection)
     const account = owner && accounts?.data.accounts.find(saved=>ownsNode(owner,saved))
     return {key,active,paused,status,role:profile.role,place:placeName(profile.core),folder:folderOf(profile),
-      email:account?.email || '',account:account?.id || '',problem:executor?.problem || ''}
+      email:account?.email || '',problem:executor?.problem || ''}
   })
 }
 function otherProfiles() {
@@ -473,9 +487,9 @@ function validate(input) {
 async function register(p,credential,kind) {
   auth.pending = null
   // Another app can change the active account while Core answers. The token belongs to this one.
-  const owner = kind === 'save' && store.data.nodeAccountId || nodeAccountId()
+  const owner = kind === 'save' ? store.data.nodeAccountId : nodeAccountId()
   const client = coreFor(p.core)
-  if (store.token() && kind !== 'save') throw Error('disconnectFirst')
+  if ((store.token() || standsAlone()) && kind !== 'save') throw Error('disconnectFirst')
   if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
   const folder = folderOf(p)
   if (folderTaken(folder,otherProfiles())) throw Error('folderInUse')
@@ -674,7 +688,7 @@ async function execute(action,value) {
       for (const account of leaving) accounts.signOut(account.id)
       const next = currentAccount()
       sessionToken = null
-      await dropNodeSession()
+      if (!standsAlone()) await dropNodeSession()
       const ending = endSessions(leaving)
       pruneConnections()
       if (next) await adoptAccount(next)
@@ -687,7 +701,7 @@ async function execute(action,value) {
       const leaving = accounts.signOutAll()
       sessionToken = null
       addingAccount = false
-      await dropNodeSession()
+      if (!standsAlone()) await dropNodeSession()
       pruneConnections()
       publish(undefined,await endSessions(leaving) ? undefined : 'signOutUnconfirmed')
       return
@@ -736,6 +750,23 @@ async function execute(action,value) {
     case 'stopAll':
       for (const target of [runtime,...background.values()]) target.stop()
       return
+    case 'openConnection': {
+      stopQr()
+      const {active,owner} = connectionNamed(value)
+      const account = accounts.data.accounts.find(saved=>ownsNode(owner,saved))
+      if (account) {
+        accounts.activate(account.id)
+        await adoptAccount(currentAccount(),true)
+      } else if (!active) {
+        setAside()
+        bring(value)
+        store.data.openedBeside = nodeAccountId()
+        store.save()
+      }
+      await refreshLicense()
+      publish('dashboard')
+      return
+    }
     case 'startConnection': {
       const connection = connectionNamed(value)
       store.pause(value,false)
@@ -754,7 +785,8 @@ async function execute(action,value) {
       else forget(value)
       if (profiles.some(({localMode})=>localMode)) delete store.data.managedWorker
       store.save()
-      publish(active ? 'setup' : undefined,'saved')
+      if (active) settle()
+      publish(undefined,'saved')
       return
     }
     case 'revoke':
@@ -767,7 +799,7 @@ async function execute(action,value) {
       runtime.stop()
       runtime.metrics = runtime.last = undefined
       store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
-      publish('setup')
+      settle()
       return
     case 'install':
     case 'uninstall':
@@ -913,7 +945,7 @@ async function syncShared() {
       sessionToken = null
       // A registered node keeps running while the same person is signed in through another Blasto app.
       if (accounts.active()) await reconcileNodeAccount()
-      else if (before || store.data.nodeAccountId) await dropNodeSession()
+      else if ((before || store.data.nodeAccountId) && !standsAlone()) await dropNodeSession()
     }
     pruneConnections()
     publish()

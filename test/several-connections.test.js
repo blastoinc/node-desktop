@@ -142,7 +142,7 @@ test('two Vibes run side by side, each with its own folder, token and worker',{s
   assert.doesNotMatch(JSON.stringify(state),/node-token|account-/)
 
   // Going back to the first one shows its settings and leaves both workers alone.
-  await app.call('switchAccount',row(state,a).account)
+  await app.call('openConnection',row(state,a).key)
   state = await app.state()
   assert.equal(state.profile.workspace,first)
   assert.deepEqual([a.nodes.size,b.nodes.size],[1,1])
@@ -221,6 +221,34 @@ test('signing out ends only the connection of that person',{timeout:60000},async
   assert.deepEqual([state.connections,state.login],[[],true])
 })
 
+test('a connection without an account can be opened beside a signed-in one',{timeout:60000},async t=>{
+  const home = temp(t)
+  const [a,b] = [await core(t,'ana@example.org'),await core(t,'bo@example.org')]
+  const app = await desktop(home)
+  await app.call('select','worker')
+  const {folder} = await app.state()
+  assert.equal(folder,'')
+  const first = path.join(home,'first')
+  await app.call('register',{kind:'node',token:'manual',profile:{core:a.url,workspace:first,providers:['claude']}})
+  await app.call('start')
+  const second = await connect(app,b,{runJobs:false})
+  let state = await app.state()
+  await app.call('openConnection',row(state,a).key)
+  // Saving its settings and signing in again elsewhere must not hand it to the other account.
+  await app.call('save',{core:a.url,workspace:first,providers:['codex']})
+  new SharedAccounts(path.join(home,'accounts/shared-accounts.json')).activate((await app.state()).activeAccount.id)
+  await wait(500)
+  state = await app.state()
+  assert.deepEqual([state.profile.workspace,state.profile.providers],[first,['codex']])
+  assert.deepEqual(state.connections.map(({active,email})=>[active,email]),[[true,''],[false,b.email]])
+  await app.call('openConnection',row(state,b).key)
+  assert.equal((await app.state()).profile.workspace,second)
+  await app.call('openConnection',row(await app.state(),a).key)
+  await app.call('signOutAccount')
+  state = await app.state()
+  assert.deepEqual(state.connections.map(({active,place})=>[active,a.url.endsWith(place)]),[[true,true]])
+  assert.equal(state.login,false)
+})
 test('a change in another Blasto app never adds a connection by itself',{timeout:60000},async t=>{
   const home = temp(t)
   const [a,b] = [await core(t,'ana@example.org'),await core(t,'bo@example.org')]
