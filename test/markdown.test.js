@@ -227,3 +227,30 @@ test('Blocks can be indented by up to three spaces',()=>{
   assert.equal(renderMarkdown('text\n   ## Next'),'<p>text</p><h2>Next</h2>')
   assert.equal(renderMarkdown('  > a\n > b'),'<blockquote><p>a b</p></blockquote>')
 })
+
+test('Tilde fences hold code, and only a matching fence closes them',()=>{
+  assert.equal(renderMarkdown('text\n~~~sh\necho first\n```\necho second\n~~~\nThen'),'<p>text</p><pre><code class="language-sh">echo first\n```\necho second</code></pre><p>Then</p>')
+  assert.equal(renderMarkdown('- a\n  ~~~~\n  ~~~\n  ~~~~\n- b'),'<ul><li>a<pre><code>~~~</code></pre></li><li>b</li></ul>')
+  assert.equal(renderMarkdown('~~old~~ new'),'<p><del>old</del> new</p>')
+})
+
+test('A backslash keeps punctuation as plain text',()=>{
+  const cases={
+    'Use \\*prod\\* now':'Use *prod* now',
+    'a\\_b\\_c':'a_b_c',
+    '\\[a](b)':'[a](b)',
+    '\\`a\\`':'`a`',
+    '`a\\`b':'<code>a\\</code>b',
+    '\\<b\\>':'&lt;b&gt;',
+    '**a\\*b**':'<strong>a*b</strong>',
+    'C:\\Users':'C:\\Users'
+  }
+  for(const [text,html] of Object.entries(cases)) assert.equal(renderMarkdown(text),'<p>'+html+'</p>')
+  assert.match(renderMarkdown('[a](https://e.test/x\\_y)'),/href="https:\/\/e\.test\/x_y"/)
+})
+
+test('Text next to code never reads as a placeholder',()=>{
+  for(const text of ['L1','C1','M0','E42','7'])
+    assert.equal(renderMarkdown('`a`'+text+'`b`'),'<p><code>a</code>'+text+'<code>b</code></p>')
+  assert.equal(renderMarkdown('x\u0000E60\u0001y'),'<p>xE60y</p>')
+})

@@ -65,6 +65,17 @@
     return address
   }
 
+  // Finished parts wait as placeholders between \u0000 and \u0001, and text never holds those marks.
+  // An escape such as \* waits as its character code, so nothing reads it as formatting.
+  function holdEscapes(text) {
+    return text.replace(/\\(&(?:amp|lt|gt|quot|#39);|[!-/:-@[-`{-~])/g, (_, mark) =>
+      '\u0000E' + decodeEntities(mark).charCodeAt(0) + '\u0001')
+  }
+
+  function restoreEscapes(text) {
+    return text.replace(/\u0000E(\d+)\u0001/g, (_, code) => escapeHtml(String.fromCharCode(Number(code))))
+  }
+
   // A code span closes only with a run of backticks as long as the one that opened it.
   function holdCode(text, hold) {
     const runs = [...text.matchAll(/`+/g)]
@@ -75,16 +86,20 @@
     })
     let html = '', from = 0
     for (let at = 0; at < runs.length; at++) {
-      const size = runs[at][0].length
-      const same = places.get(size)
+      // After a backslash the first backtick is plain text.
+      let slashes = 0
+      while (runs[at].index - slashes > from && text[runs[at].index - slashes - 1] === '\\') slashes++
+      const skip = slashes % 2
+      const size = runs[at][0].length - skip
+      const same = places.get(size) || []
       while (same.length && same[0] <= at) same.shift()
       if (!same.length) continue
-      const start = runs[at].index, end = runs[same[0]].index
-      html += text.slice(from, start) + hold('<code>' + text.slice(start + size, end) + '</code>')
+      const start = runs[at].index + skip, end = runs[same[0]].index
+      html += holdEscapes(text.slice(from, start)) + hold('<code>' + text.slice(start + size, end) + '</code>')
       from = end + size
       at = same[0]
     }
-    return html + text.slice(from)
+    return html + holdEscapes(text.slice(from))
   }
 
   // Pairs each [ with its own ], so a label can hold brackets. A link inside a label wins over the outer one.
@@ -124,28 +139,29 @@
   // `linked` is set inside a link label, where an address must stay plain text.
   function renderInline(escaped, slots, linked) {
     slots = slots || []
+    const restore = html => restoreEscapes(html).replace(/\u0000(\d+)\u0001/g, (_, index) => slots[Number(index)])
     const hold = html => {
-      const key = '\u0000' + slots.length + '\u0000'
-      slots.push(html)
+      const key = '\u0000' + slots.length + '\u0001'
+      slots.push(restore(html))
       return key
     }
     let text = escaped
     text = holdCode(text, hold)
     text = replaceLabels(text, '![', IMAGE, alt => hold(alt))
     text = replaceLabels(text, '[', LINK, (label, dest) => {
-      const href = label && safeHref(dest.replace(/^&lt;(.*)&gt;$/, '$1'))
+      const href = label && safeHref(restoreEscapes(dest).replace(/^&lt;(.*)&gt;$/, '$1'))
       if (!href) return null
       return hold('<a href="' + href + '" rel="noopener noreferrer">' + renderInline(label, slots, true) + '</a>')
     })
     if (!linked) {
       text = text.replace(/&lt;((?:https?:\/\/|mailto:)(?:[^&\s]|&amp;)+)&gt;/gi, (all, dest) => {
-        const href = safeHref(dest)
+        const href = safeHref(restoreEscapes(dest))
         if (!href) return all
         return hold('<a href="' + href + '" rel="noopener noreferrer">' + dest + '</a>')
       })
-      text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000]|&amp;)+)/gi, (all, lead, dest, offset, source) => {
+      text = text.replace(/(^|[\s(])((?:https?:\/\/|mailto:)(?:[^\s<&\u0000\u0001]|&amp;|\u0000E\d+\u0001)+)/gi, (all, lead, dest, offset, source) => {
         const trimmed = trimAddress(dest, source.slice(0, offset) + lead)
-        const href = safeHref(trimmed)
+        const href = safeHref(restoreEscapes(trimmed))
         if (!href) return all
         const trail = dest.slice(trimmed.length)
         return lead + hold('<a href="' + href + '" rel="noopener noreferrer">' + trimmed + '</a>') + trail
@@ -157,7 +173,7 @@
     text = text.replace(/__(.+?)__/g, (_, inner) => hold('<strong>' + renderInline(inner, slots, linked) + '</strong>'))
     text = text.replace(/(^|[^\w*])\*(?![\s*])(.+?)(?<!\s)\*(?!\*)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots, linked) + '</em>'))
     text = text.replace(/(^|[^\w_])_(?!\s)(.+?)(?<!\s)_(?!_)/g, (_, lead, inner) => lead + hold('<em>' + renderInline(inner, slots, linked) + '</em>'))
-    return text.replace(/\u0000(\d+)\u0000/g, (_, index) => slots[Number(index)])
+    return restore(text)
   }
 
   function splitRow(line) {
@@ -200,7 +216,7 @@
   }
 
   function isBlockStart(line, next) {
-    return !line.trim() || /^ {0,3}```/.test(line) || /^ {0,3}#{1,6}\s+\S/.test(line) || /^ {0,3}&gt;\s?/.test(line) ||
+    return !line.trim() || /^ {0,3}(?:```|~~~)/.test(line) || /^ {0,3}#{1,6}\s+\S/.test(line) || /^ {0,3}&gt;\s?/.test(line) ||
       Boolean(listMarker(line)) ||
       (line.includes('|') && next && isTableDivider(next))
   }
@@ -208,7 +224,7 @@
   // Reads a code block whose fence is indented by up to `indent` spaces, which are not part of the code.
   // It closes only at a fence at least as long as the opening one, so it can hold shorter fences.
   function readFence(lines, start, indent, ticks, info) {
-    const closing = new RegExp('^\\s{0,' + (indent + 3) + '}`{' + ticks.length + ',}\\s*$')
+    const closing = new RegExp('^\\s{0,' + (indent + 3) + '}' + ticks[0] + '{' + ticks.length + ',}\\s*$')
     const body = []
     let index = start + 1
     while (index < lines.length && !closing.test(lines[index])) {
@@ -254,7 +270,7 @@
         // A blank line stays inside the item only when an indented block follows it.
         let next = index
         while (next < lines.length && !lines[next].trim()) next++
-        const fence = (lines[next] || '').match(/^(\s+)(`{3,})(.*)$/)
+        const fence = (lines[next] || '').match(/^(\s+)(`{3,}|~{3,})(.*)$/)
         if (fence && leadingIndent(lines[next]) > indent) {
           flush()
           const code = readFence(lines, next, fence[1].length, fence[2], fence[3])
@@ -298,7 +314,7 @@
         continue
       }
       // Up to three spaces before a block do not change what it is.
-      const fence = line.match(/^( {0,3})(`{3,})(.*)$/)
+      const fence = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/)
       if (fence) {
         const code = readFence(lines, index, fence[1].length, fence[2], fence[3])
         html.push(code.html)
@@ -355,7 +371,7 @@
   }
 
   function renderMarkdown(source) {
-    const escaped = escapeHtml(String(source ?? '').replace(/\r\n?/g, '\n').replace(/\u0000/g, ''))
+    const escaped = escapeHtml(String(source ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, ''))
     return renderBlocks(escaped)
   }
 
