@@ -221,3 +221,9 @@ test('A table can have one column',()=>{
   assert.equal(renderMarkdown('| Status |\n| --- |\n| Ready |'),'<table><thead><tr><th>Status</th></tr></thead><tbody><tr><td>Ready</td></tr></tbody></table>')
   assert.equal(renderMarkdown('a | b\n---'),'<p>a | b ---</p>')
 })
+
+test('Blocks can be indented by up to three spaces',()=>{
+  assert.equal(renderMarkdown('  ```sh\n  npm ci\n    npm test\n  ```\nThen'),'<pre><code class="language-sh">npm ci\n  npm test</code></pre><p>Then</p>')
+  assert.equal(renderMarkdown('text\n   ## Next'),'<p>text</p><h2>Next</h2>')
+  assert.equal(renderMarkdown('  > a\n > b'),'<blockquote><p>a b</p></blockquote>')
+})

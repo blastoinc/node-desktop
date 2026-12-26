@@ -200,7 +200,7 @@
   }
 
   function isBlockStart(line, next) {
-    return !line.trim() || /^```/.test(line) || /^#{1,6}\s+\S/.test(line) || /^&gt;\s?/.test(line) ||
+    return !line.trim() || /^ {0,3}```/.test(line) || /^ {0,3}#{1,6}\s+\S/.test(line) || /^ {0,3}&gt;\s?/.test(line) ||
       Boolean(listMarker(line)) ||
       (line.includes('|') && next && isTableDivider(next))
   }
@@ -271,7 +271,7 @@
           continue
         }
         if (!lines[index].trim() || listMarker(lines[index]) ||
-          isBlockStart(lines[index], lines[index + 1]) || leadingIndent(lines[index]) <= indent) break
+          (lines[index].includes('|') && isTableDivider(lines[index + 1] || '')) || leadingIndent(lines[index]) <= indent) break
         parts.push(lines[index].trim())
         index++
       }
@@ -297,14 +297,15 @@
         index++
         continue
       }
-      const fence = line.match(/^(`{3,})(.*)$/)
+      // Up to three spaces before a block do not change what it is.
+      const fence = line.match(/^( {0,3})(`{3,})(.*)$/)
       if (fence) {
-        const code = readFence(lines, index, 0, fence[1], fence[2])
+        const code = readFence(lines, index, fence[1].length, fence[2], fence[3])
         html.push(code.html)
         index = code.next
         continue
       }
-      const heading = line.match(/^(#{1,6})\s+(.+)$/)
+      const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
       if (heading) {
         const level = heading[1].length
         html.push('<h' + level + '>' + renderInline(heading[2].replace(/\s+#+\s*$/, '')) + '</h' + level + '>')
@@ -323,10 +324,10 @@
         html.push(renderTable(header, divider, rows))
         continue
       }
-      if (depth < MAX_QUOTES && /^&gt;\s?/.test(line)) {
+      if (depth < MAX_QUOTES && /^ {0,3}&gt;\s?/.test(line)) {
         const quoted = []
-        while (index < lines.length && /^&gt;\s?/.test(lines[index])) {
-          quoted.push(lines[index].replace(/^&gt;\s?/, ''))
+        while (index < lines.length && /^ {0,3}&gt;\s?/.test(lines[index])) {
+          quoted.push(lines[index].replace(/^ {0,3}&gt;\s?/, ''))
           index++
         }
         html.push('<blockquote>' + renderBlocks(quoted.join('\n'), depth + 1) + '</blockquote>')
