@@ -164,3 +164,14 @@ test('A bare address keeps its own last character unless emphasis is open',()=>{
   assert.ok(renderMarkdown('**Bold** then https://example.org/user_.').includes('>https://example.org/user_</a>.'))
   assert.ok(renderMarkdown('_See https://example.org/a_').startsWith('<p><em>See '))
 })
+
+test('Items with blank lines between them stay in one list',()=>{
+  assert.equal(renderMarkdown('1. First\n\n1. Second\n\n1. Third'),'<ol><li>First</li><li>Second</li><li>Third</li></ol>')
+  assert.equal(renderMarkdown('- A\n\n  - B\n\n- C\n\nText'),'<ul><li>A<ul><li>B</li></ul></li><li>C</li></ul><p>Text</p>')
+})
+
+test('A code span closes only with a run of the same length',()=>{
+  assert.equal(renderMarkdown('Use `a `` b` here'),'<p>Use <code>a `` b</code> here</p>')
+  assert.equal(renderMarkdown('Use ``a ` b`` and `c`'),'<p>Use <code>a ` b</code> and <code>c</code></p>')
+  assert.equal(renderMarkdown('Use ``a` here'),'<p>Use ``a` here</p>')
+})

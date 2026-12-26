@@ -64,6 +64,28 @@
     return address
   }
 
+  // A code span closes only with a run of backticks as long as the one that opened it.
+  function holdCode(text, hold) {
+    const runs = [...text.matchAll(/`+/g)]
+    const places = new Map()
+    runs.forEach((run, at) => {
+      if (!places.has(run[0].length)) places.set(run[0].length, [])
+      places.get(run[0].length).push(at)
+    })
+    let html = '', from = 0
+    for (let at = 0; at < runs.length; at++) {
+      const size = runs[at][0].length
+      const same = places.get(size)
+      while (same.length && same[0] <= at) same.shift()
+      if (!same.length) continue
+      const start = runs[at].index, end = runs[same[0]].index
+      html += text.slice(from, start) + hold('<code>' + text.slice(start + size, end) + '</code>')
+      from = end + size
+      at = same[0]
+    }
+    return html + text.slice(from)
+  }
+
   function renderInline(escaped, slots) {
     slots = slots || []
     const hold = html => {
@@ -72,7 +94,7 @@
       return key
     }
     let text = escaped
-    text = text.replace(/`([^`]+)`/g, (_, code) => hold('<code>' + code + '</code>'))
+    text = holdCode(text, hold)
     text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt) => hold(alt))
     text = text.replace(LINK, (all, label, dest) => {
       const href = safeHref(dest)
@@ -214,6 +236,10 @@
       }
       flush()
       items.push('<li>' + chunks.join('') + '</li>')
+      // Blank lines between two items keep them in one list, so the numbering continues.
+      let after = index
+      while (after < lines.length && !lines[after].trim()) after++
+      if (listMarker(lines[after])) index = after
     }
     const tag = ordered ? 'ol' : 'ul'
     const startAt = first && first.ordered ? first.start : 1
