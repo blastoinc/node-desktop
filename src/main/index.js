@@ -6,6 +6,7 @@ const {CoreClient,normalizeUrl,normalizeBlastoUrl,linkCode} = require('./core-cl
 const {SharedAccounts,accountId} = require('./shared-accounts')
 const {svg,approvePayload,linkPayload} = require('./qr')
 const {Auth,mint} = require('./auth')
+const {Turns,accountCredential,linkSource,signedInProfile} = require('./account-flow')
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
 const {detect,detectRole,probe,defaults} = require('./backend-probe')
@@ -22,7 +23,8 @@ const stack = require('./local-stack')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
 const auth = new Auth()
-let accounts,sessionToken,loginError=false,addingAccount=false,syncing=false,qrSession=null,qrTimer=null
+const turns = new Turns()
+let accounts,sessionToken,loginError=false,addingAccount=false,syncQueued=false,qrSession=null,qrTimer=null
 function start(client,p,token) {
   const executor = p.localMode && stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     runtime.stop()
@@ -32,6 +34,7 @@ function start(client,p,token) {
   return runtime.start(client,p,token,executor)
 }
 async function installStack(value) {
+  const owner = nodeAccountId()
   const c = stack.config(value)
   const existing = store.data.profiles.worker
   if (c.worker && (!existing.localMode || existing.core !== c.core) && (store.data.sealed.worker || store.memory.worker))
@@ -62,12 +65,12 @@ async function installStack(value) {
   runtime.stop()
   store.select('worker')
   store.update(p,token)
-  store.data.nodeAccountId = nodeAccountId()
+  store.data.nodeAccountId = owner
   store.save()
   publish('dashboard')
   await start(client,p,token)
 }
-let win,store,quitting,busy,licenseKey='licenseUnknown',detectedRole
+let win,store,quitting,licenseKey='licenseUnknown',detectedRole
 const runtime = new Runtime(()=>publish())
 const send = data => win?.webContents.send('node:event',data)
 
@@ -120,11 +123,6 @@ async function rememberAccount(core,token) {
   addingAccount = false
   applyCore(core)
   return account
-}
-function accountCredential(account) {
-  if (account?.tokens?.accessToken) return account.tokens.accessToken
-  if (account?.tokens?.sessionCookie) return 'cookie:' + account.tokens.sessionCookie
-  return null
 }
 async function endSessions(list) {
   const results = await Promise.all(list.map(account=>{
@@ -215,14 +213,18 @@ async function pollQr() {
     const status = await coreFor(current.core).qrStatus(current.challengeId,current.pollToken)
     if (qrSession !== current) return
     if (status.status === 'approved') {
-      // Core hands out the session once, so a failure from here on is shown instead of polled again.
-      stopQr()
-      try {
-        const token = status.token || status.accessToken || status.access_token
-        if (!token) throw Error('token')
-        await rememberAccount(current.core,token)
-        await registerAccount({...store.current,core:current.core},token)
-      } catch (err) { noteFailure(err) }
+      await turns.next(async()=>{
+        // Signing out or cancelling while this waited ends the attempt.
+        if (qrSession !== current) return
+        // Core hands out the session once, so a failure from here on is shown instead of polled again.
+        stopQr()
+        try {
+          const token = status.token || status.accessToken || status.access_token
+          if (!token) throw Error('token')
+          await rememberAccount(current.core,token)
+          await registerAccount({...store.current,core:current.core},token)
+        } catch (err) { noteFailure(err) }
+      })
       return
     }
     if (['denied','expired','rejected'].includes(status.status)) {
@@ -336,6 +338,8 @@ function validate(input) {
 }
 async function register(p,credential,kind) {
   auth.pending = null
+  // Another app can change the active account while Core answers. The token belongs to this one.
+  const owner = kind === 'save' && store.data.nodeAccountId || nodeAccountId()
   const client = coreFor(p.core)
   if (store.token() && kind !== 'save') throw Error('disconnectFirst')
   if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
@@ -351,7 +355,7 @@ async function register(p,credential,kind) {
   }
   runtime.free = null
   store.update(p,token)
-  store.data.nodeAccountId = token ? nodeAccountId() : store.data.nodeAccountId
+  store.data.nodeAccountId = token ? owner : store.data.nodeAccountId
   store.save()
   if (resume && token) start(client,p,token)
   await refreshLicense()
@@ -485,9 +489,10 @@ async function execute(action,value) {
       }
     }
     case 'startQrLink': {
-      if (!signedIn()) throw Error('needsToken')
-      const core = normalizeBlastoUrl(store.current.core || store.data.lastBlastoUrl)
-      const created = await coreFor(core).qrCreate('link', sessionToken || accountCredential(accounts.active()) || store.token())
+      const source = linkSource(accounts.active(),p,token)
+      if (!source) throw Error('needsToken')
+      const core = normalizeBlastoUrl(source.core)
+      const created = await coreFor(core).qrCreate('link',source.credential)
       const code = linkCode(created)
       if (!code) throw Error('response')
       const payload = linkPayload(core,code)
@@ -544,7 +549,7 @@ async function execute(action,value) {
     case 'callback': {
       try {
         await rememberAccount(value.profile.core,value.token)
-        return await registerAccount(value.profile,value.token)
+        return await registerAccount(signedInProfile(value.profile,store.current),value.token)
       } catch (err) {
         loginError = true
         publish()
@@ -600,15 +605,16 @@ function noteFailure(err) {
   loginError = true
   publish(undefined,Object.hasOwn(catalogs.en,err.message) ? err.message : 'failed')
 }
-async function command(action,value) {
+// Work that starts by itself waits its turn. A person's action answers "busy" instead.
+async function command(action,value,wait=false) {
   try {
-    return await dispatch(action,value)
+    return await dispatch(action,value,wait)
   } catch (err) {
     holdFailure(err)
     throw err
   }
 }
-async function dispatch(action,value) {
+async function dispatch(action,value,wait) {
   switch (action) {
     case 'state':
       await refreshLicense()
@@ -643,15 +649,13 @@ async function dispatch(action,value) {
       return ask(value.slice(0,1000),store.data.language,core,token)
     }
   }
-  if (busy) throw Error('busy')
-  busy = true
-  try { return await execute(action,value) } finally { busy = false }
+  return turns[wait ? 'next' : 'now'](()=>execute(action,value))
 }
 function receive(link) {
   const result = auth.consume(link)
   if (!result) return
   open()
-  command('callback',result).catch(()=>{ loginError = true; publish(undefined,'failed') })
+  command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
 async function ready() {
   const language = app.getLocale().startsWith('es') ? 'es':'en'
@@ -695,28 +699,27 @@ async function ready() {
   await win.loadURL(page)
   publish()
   if (process.argv.includes('--local-stack')) {
-    await command('stack',{}).catch(()=>publish(undefined,'stackFailed'))
-  } else if (background && store.token()) await command('start')
+    await command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
+  } else if (background && store.token()) await command('start',undefined,true)
 }
 async function syncShared() {
-  if (!accounts || syncing) return
-  syncing = true
-  try {
+  if (!accounts || syncQueued) return
+  syncQueued = true
+  await turns.next(async()=>{
+    // A change that arrives from here on queues another run.
+    syncQueued = false
     const before = sessionToken
     const restored = await restoreShared()
-    const active = accounts.active()
     if (restored) {
       // A renewed credential for the same account leaves a registered node running.
       const dropped = await reconcileNodeAccount()
-      if (dropped || sessionToken !== before && !anyNodeToken()) await adoptAccount(active)
-    } else if (!restored && before) {
+      if (dropped || sessionToken !== before && !anyNodeToken()) await adoptAccount(accounts.active())
+    } else if (before) {
       sessionToken = null
       await dropNodeSession()
-    } else if (!restored && !store.token()) {
-      sessionToken = null
-    }
+    } else if (!store.token()) sessionToken = null
     publish()
-  } finally { syncing = false }
+  })
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -727,7 +730,7 @@ else {
     if (args.includes('--background')) return
     if (args.includes('--local-stack') && win) {
       open()
-      command('stack',{}).catch(()=>publish(undefined,'stackFailed'))
+      command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
       return
     }
     open()

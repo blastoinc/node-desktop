@@ -57,4 +57,9 @@ test('renderer state never includes shared account tokens',()=>{
   assert.equal(main.match(/catch \(err\) \{ noteFailure\(err\) \}/g).length,2)
   assert.match(main,/if \(!profileReady\(p\)\) \{ publish\('setup'\); return \}/)
   assert.match(main,/try \{ accounts\.watch\(/)
+  // Every path that changes accounts takes a turn, and automatic ones wait for theirs.
+  assert.equal(main.match(/await turns\.next\(async\(\)=>\{/g).length,2)
+  assert.match(main,/turns\[wait \? 'next' : 'now'\]\(\(\)=>execute\(action,value\)\)/)
+  assert.match(main,/command\('callback',result,true\)/)
+  assert.match(main,/linkSource\(accounts\.active\(\),p,token\)/)
 })
