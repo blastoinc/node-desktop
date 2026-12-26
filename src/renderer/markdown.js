@@ -1,8 +1,8 @@
 (function (root) {
   const ENTITIES = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
   const SAFE_PROTOCOL = /^(https?:|mailto:)/i
-  // Deeper quotes and lists stay plain text, so a hostile reply cannot exhaust the stack.
-  const MAX_DEPTH = 12
+  // Deeper quotes stay plain text, so a hostile reply cannot exhaust the stack.
+  const MAX_QUOTES = 12
   // A link address with up to two levels of balanced parentheses, then an optional title.
   const LINK = /\[([^\]]+)\]\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)(?:\s+[^)]*)?\)/g
 
@@ -187,8 +187,6 @@
         parts = []
       }
       index++
-      // Everything indented below the marker belongs to the item. Code keeps its blank lines.
-      const inside = []
       while (index < lines.length) {
         // A blank line stays inside the item only when an indented block follows it.
         let next = index
@@ -199,9 +197,7 @@
           const code = readFence(lines, next, fence[1].length, fence[2])
           chunks.push(code.html)
           index = code.next
-        } else {
-          inside.push(...lines.slice(index, next + 1))
-          index = next + 1
+          continue
         }
         const nested = listMarker(lines[next] || '')
         if (nested && nested.indent > indent && depth < MAX_QUOTES) {
@@ -216,15 +212,8 @@
         parts.push(lines[index].trim())
         index++
       }
-      const parts = [match[1]]
-      let from = 0
-      while (from < inside.length && (depth >= MAX_DEPTH || !isBlockStart(inside[from].trim(), (inside[from + 1] || '').trim())))
-        parts.push(inside[from++].trim())
-      const rest = inside.slice(from)
-      const first = rest.find(line => line.trim())
-      const indent = first ? indentOf(first) : 0
-      const nested = first ? renderBlocks(rest.map(line => line.slice(Math.min(indent, indentOf(line)))).join('\n'), depth + 1) : ''
-      items.push('<li>' + renderInline(parts.join(' ')) + nested + '</li>')
+      flush()
+      items.push('<li>' + chunks.join('') + '</li>')
     }
     const tag = ordered ? 'ol' : 'ul'
     const startAt = first && first.ordered ? first.start : 1
@@ -274,7 +263,7 @@
         html.push(renderTable(header, divider, rows))
         continue
       }
-      if (depth < MAX_DEPTH && /^&gt;\s?/.test(line)) {
+      if (depth < MAX_QUOTES && /^&gt;\s?/.test(line)) {
         const quoted = []
         while (index < lines.length && /^&gt;\s?/.test(lines[index])) {
           quoted.push(lines[index].replace(/^&gt;\s?/, ''))
@@ -284,13 +273,13 @@
         continue
       }
       if (/^[-*+]\s+\S/.test(line)) {
-        const list = renderList(lines, index, false, depth)
+        const list = renderList(lines, index, false)
         html.push(list.html)
         index = list.next
         continue
       }
       if (/^\d+\.\s+\S/.test(line)) {
-        const list = renderList(lines, index, true, depth)
+        const list = renderList(lines, index, true)
         html.push(list.html)
         index = list.next
         continue
