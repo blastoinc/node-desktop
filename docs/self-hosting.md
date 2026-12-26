@@ -4,7 +4,7 @@
 
 Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
 
-Enter the trusted base URL in Setup. Workers, Docker, Node, VPS, AWS and Kubernetes deployments use the same v1 endpoints. Keep any base path and omit the final `/api`. Use HTTPS for public hosts. For example, with public DNS and ports 80 and 443 available, a Caddy site can obtain a public certificate automatically. Configure the Let's Encrypt ACME issuer on the server if required.
+Follow the setup checklist in Core, then enter the trusted base URL in Setup and sign in with the browser. Workers, Docker, Node, VPS, AWS and Kubernetes deployments use the same v1 endpoints. Keep any base path and omit the final `/api`. Use HTTPS for public hosts. For example, with public DNS and ports 80 and 443 available, a Caddy site can obtain a public certificate automatically. Configure the Let's Encrypt ACME issuer on the server if required.
 
 ```Caddyfile
 core.example.org {
@@ -39,6 +39,6 @@ Caddy publishes only on IPv4 loopback. It routes /api/ to Core and opens Command
 
 Desktop starts the worker after a successful authenticated heartbeat. Both modes use the loopback control plane with --node-id local --execute. Desktop stops execution on revocation, heartbeat failure or 45 seconds without refresh.
 
-HTTP 402 with LICENSE_SUSPENDED stops the worker. Use Renew license to open the supplied HTTPS billing page, then check again. Retry setup if registration was interrupted. No volumes or profiles are deleted.
+HTTP 402 with LICENSE_SUSPENDED stops the worker. Open Blasto Admin to manage the license, then check again. Retry setup if registration was interrupted. No volumes or profiles are deleted. Follow the setup checklist in Core. Blasto Node only connects this computer.
 
 Desktop stores Compose configuration, a private .env containing persistent bootstrap secrets, the workspace and the public CA certificate in local-stack under Electron userData. Protect this directory and Docker volumes. Quit Desktop to stop its worker. To stop services without deleting data, run `docker compose -p blasto-local -f compose.json --profile local-https stop` in that directory. Remove the trusted CA from the operating system when retiring the deployment.

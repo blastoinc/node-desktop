@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
-let data,t,view,step=1,noticeTimer,searchId=0
+let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0
 const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
 function element(tag,text) {
   const el = document.createElement(tag)
@@ -53,29 +53,30 @@ function date(time) {
 }
 function fill() {
   const p = data.profile
-  for (const key of ['workspace','backend','endpoint','core','labels','providers']) $(key).value = p[key] ?? ''
+  for (const key of ['workspace','backend','endpoint','core','providers']) $(key).value = p[key] ?? ''
   $('storageDir').value = p.storage ?? ''
-  $('concurrency').value = p.max_concurrency
   $('auto').checked = data.auto
   $('found').textContent = '-'
-  $('admin').value = $('token').value = ''
+  $('admin').value = ''
 }
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),labels:list('labels'),max_concurrency:Number($('concurrency').value)}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),
+    labels:data.profile.labels,max_concurrency:data.profile.max_concurrency}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
   const ai = data.profile.role === 'model_server'
   const files = data.profile.role === 'file_server'
   const sections = {
-    steps:wizard,config:settings || wizard && step===1,ai,compute:data.profile.role==='worker',storage:files,
+    steps:wizard,checklist:wizard,config:settings || wizard && step===1,ai,compute:data.profile.role==='worker',storage:files,
     address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered,
     hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
     now:wizard,uninstall:data.installed,install:!data.installed,
     appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered),
-    save:settings,remove:settings && data.registered,metrics:dash,viewer:dash,
+    save:settings,remove:settings && data.registered,metrics:dash,statusLine:dash || wizard && step===3,
+    license:dash || settings,detectedRole:wizard && step===1 && !!data.detectedRole,
     reader:view==='docs',chat:view==='help',warning:!data.secure
   }
   for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
@@ -111,13 +112,11 @@ function live() {
     card.append(element('small',key),element('span',value ?? '-'))
     return card
   }))
-  const filter = $('filter').value
-  $('log').textContent = data.logs.filter(l=>filter==='all'||l.level===filter)
-    .map(l=>date(l.at)+'  '+t[l.level]+'  '+t[l.key]).reverse().join('\n')
-  if (view === 'dashboard' || view === 'setup') {
-    const kind = STATUS_KIND[data.status] || 'neutral'
-    feedback('heroStatus', t[data.status] ? t[data.status] + (data.last ? ' · ' + date(data.last) : '') : '', kind)
-  }
+  const kind = STATUS_KIND[data.status] || 'neutral'
+  const line = t[data.status] ? t[data.status] + (data.last ? ' · ' + date(data.last) : '') : ''
+  feedback('statusLine', line, kind)
+  $('licenseCopy').textContent = t[data.license] || t.licenseUnknown
+  if (data.detectedRole) feedback('detectedRole', t[data.detectedRole==='model_server'?'roleDetectedModel':'roleDetectedWorker'], 'info')
 }
 function navigate(page,number=1) {
   view = page
@@ -125,16 +124,31 @@ function navigate(page,number=1) {
   layout()
   window.scrollTo(0,0)
   if (view==='docs') handle(()=>read())()
+  if (view==='setup' && !data.registered) handle(()=>detectRole())()
+}
+async function detectRole() {
+  if (roleReady || data.registered || data.profile.role === 'file_server') return
+  roleReady = true
+  const role = data.profile.role
+  const node = data.profile.node_id
+  const gen = roleGen
+  const result = await call('detectRole')
+  if (roleGen !== gen || data.registered || data.profile.role !== role || data.profile.node_id !== node) return
+  if (result.role !== data.profile.role) await call('select',result.role)
+  if (roleGen !== gen || data.registered || data.profile.role !== result.role) return
+  if (result.role === 'model_server' && result.backend) {
+    $('backend').value = result.backend
+    $('endpoint').value = result.endpoint
+    $('found').textContent = result.models.join(', ') || t.none
+  }
 }
 function update({data:next,view:page,notice:key}) {
   if (!data) {
     $("tls").checked = next.stack.tls
     $("enableWorker").checked = next.stack.worker
     $("enableWorker").disabled = !next.stack.worker
-    $("workerMode").value = next.stack.mode
   }
   $("billing").hidden = !next.locked
-  $("renew").hidden = !next.canRenew
   $("freeLimit").hidden = !(next.claimed || next.limited)
   $("freeLimitCopy").textContent = next.claimed ? next.t.machineClaimed : next.limited ? next.t.freeLimit : ''
   $("freeSignIn").hidden = !next.claimed
@@ -167,6 +181,8 @@ document.querySelectorAll('[data-theme-pref]').forEach(button=>{
 })
 $('language').onchange = handle(e=>call('language',e.target.value))
 for (const id of ['worker','model_server','file_server']) click(id,()=>{
+  roleReady = true
+  roleGen++
   if (data.profile.role!==id) return call('select',id)
 })
 click('folder',async()=>{ $('workspace').value = await call('folder') || $('workspace').value })
@@ -214,15 +230,8 @@ click('test',async()=>{
   }
 })
 click('browser',()=>call('browser',profile()))
-click('register',async()=>{
-  notice(t.waiting,'info')
-  feedback('connectStatus', t.waiting, 'queued')
-  const token = $('token').value
-  $('token').value = ''
-  await call('register',{profile:profile(),kind:$('kind').value,token})
-})
 click('save',()=>call('save',profile()))
-for (const id of ['start','stop','restart','clear']) click(id,async()=>{
+for (const id of ['start','stop','restart']) click(id,async()=>{
   notice(t.waiting,'info')
   await call(id)
 })
@@ -240,8 +249,6 @@ for (const id of ['disconnect','revoke']) click(id,()=>{
   $('admin').value = ''
   if (confirm(t.confirm.replace('{id}',data.profile.node_id))) return call(id,token)
 })
-$('filter').onchange = live
-click('copy',async()=>{await navigator.clipboard.writeText($('log').textContent);notice(t.copied,'success')})
 
 function article(doc) {
   $('article').replaceChildren(element('h2',doc.title))
@@ -294,7 +301,9 @@ document.querySelector('form').onsubmit = handle(async event=>{
 })
 api.subscribe(update)
 call('state').then(data=>update({data}))
-click('renew',()=>call('renew'))
+click('renew',()=>call('admin'))
+click('openAdmin',()=>call('admin'))
+click('setupChecklist',()=>call('setupChecklist',$('core').value.trim() || data.profile.core))
 click('recheck',()=>call('recheck'))
 click('freeSignIn',()=>call('signIn',profile()))
 click('seePlans',()=>call('seePlans'))
@@ -303,7 +312,7 @@ click('launchStack',async()=>{
   notice(t.waiting,'info')
   feedback('stackStatus', t.waiting, 'queued')
   try {
-    await call('stack',{tls:$('tls').checked,worker:$('enableWorker').checked,mode:$('workerMode').value})
+    await call('stack',{tls:$('tls').checked,worker:$('enableWorker').checked,mode:data.stack.mode})
     notice(t.stackReady,'success')
     feedback('stackStatus', t.stackReady, 'success')
   } catch (err) {

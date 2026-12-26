@@ -66,6 +66,21 @@ test('register sends a machine hash and omits it when the ID is missing', async 
   assert.equal(bodies[2].machine_hash, undefined)
   assert.equal(JSON.stringify(bodies).includes('A1B2C3D4'), false)
 })
+test('license status is optional and keeps a paused license', async () => {
+  const active = new CoreClient('https://example.org', async url => {
+    assert.equal(new URL(url).pathname, '/api/license/status')
+    return Response.json({valid:true,status:'active',mode:'online'})
+  })
+  assert.deepEqual(await active.licenseStatus('node'), {valid:true,status:'active',mode:'online'})
+  const missing = new CoreClient('https://example.org', async () => new Response('', {status:404}))
+  assert.equal(await missing.licenseStatus('node'), null)
+  const paused = new CoreClient('https://example.org', async () =>
+    Response.json({error:{code:'LICENSE_SUSPENDED',renewUrl:'https://billing.example/pay'}}, {status:402}))
+  await assert.rejects(paused.licenseStatus('node'), err => err.code === 'LICENSE_SUSPENDED')
+  const unpaid = new CoreClient('https://example.org', async () =>
+    Response.json({valid:false,status:'suspended_unpaid',mode:'online'}))
+  assert.deepEqual(await unpaid.licenseStatus('node'), {valid:false,status:'suspended_unpaid',mode:'online'})
+})
 test('maps claimed machine and daily free limit errors', async () => {
   const claimed = new CoreClient('https://example.org', async () =>
     Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))

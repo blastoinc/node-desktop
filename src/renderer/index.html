@@ -15,19 +15,29 @@
 <aside><nav><button data-view="dashboard" data-t="dashboard"></button><button data-view="setup" data-t="setup"></button><button data-view="settings" data-t="settings"></button><button data-view="docs" data-t="docs"></button><button data-view="help" data-t="help"></button></nav></aside>
 <main hidden>
 <div class="brand-bar" aria-hidden="true"></div>
-<section id="billing" role="alert" hidden><p data-t="billingLocked"></p><button id="renew" data-t="renew"></button> <button id="recheck" data-t="recheck"></button></section>
+<section id="billing" role="alert" hidden><p data-t="billingLocked"></p><button id="renew" data-t="manageLicense"></button> <button id="recheck" data-t="recheck"></button></section>
 <section id="freeLimit" role="alert" hidden><p id="freeLimitCopy"></p><button id="freeSignIn" data-t="signIn"></button> <button id="seePlans" data-t="seePlans"></button></section>
 <div class="row"><h1 id="heading"></h1><b id="badge" class="pill"></b></div>
 <p id="warning" data-t="session"></p>
+<p id="statusLine" class="feedback" hidden></p>
+<section id="license">
+<h2 data-t="licenseStatus"></h2>
+<p id="licenseCopy"></p>
+<button id="openAdmin" data-t="manageLicense"></button>
+</section>
+<section id="checklist">
+<p data-t="setupChecklistHint"></p>
+<button id="setupChecklist" data-t="setupChecklist"></button>
+</section>
 <div id="steps"><div>1 · <span data-t="mode"></span></div><div>2 · <span data-t="connect"></span></div><div>3 · <span data-t="finish"></span></div></div>
 <section id="config">
 <details id="localStack"><summary data-t="localStack"></summary>
 <p data-t="stackHint"></p>
 <label><input type="checkbox" id="tls"><span data-t="localTLS"></span></label>
 <label><input type="checkbox" id="enableWorker"><span data-t="enableWorker"></span></label>
-<select id="workerMode"><option value="host" data-t="hostMode"></option><option value="docker" data-t="dockerMode"></option></select>
 <button id="launchStack" data-t="launchStack"></button>
 <p id="stackStatus" class="feedback" hidden></p></details>
+<p id="detectedRole" class="feedback" hidden></p>
 <div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button><button id="file_server"><strong data-t="file_server"></strong><small data-t="storageHint"></small></button></div>
 <p data-t="switchHint"></p>
 <div id="ai">
@@ -37,21 +47,16 @@
 </div>
 <div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label></div>
 <div id="storage"><label><span data-t="storage"></span><input id="storageDir" type="text" autocomplete="off"></label><button id="storageFolder" data-t="folder" class=""></button></div>
-<div class="grid"><label><span data-t="labels"></span><input id="labels" type="text" autocomplete="off"></label><label><span data-t="concurrency"></span><input id="concurrency" type="number" autocomplete="off"></label></div>
 <p id="setupStatus" class="feedback" hidden></p>
 </section>
 <section id="address"><label><span data-t="core"></span><input id="core" type="url" autocomplete="off"></label><button id="test" data-t="test" class=""></button><p id="connectStatus" class="feedback" hidden></p></section>
 <section id="credentials">
-<button id="browser" data-t="browser" class=""></button><p data-t="browserHint"></p>
-<select id="kind"><option value="account" data-t="account"></option><option value="node" data-t="node"></option></select>
-<input type="password" id="token" aria-labelledby="kind" autocomplete="off">
-<button id="register" data-t="register" class="primary"></button>
+<button id="browser" data-t="browser" class="primary"></button><p data-t="browserHint"></p>
 </section>
 <section id="hero">
 <div class="row"><h2 id="role"></h2><small id="ready" class="pill"></small></div>
 <dl><dt data-t="id"></dt><dd id="show-id"></dd><dt data-t="core"></dt><dd id="show-core"></dd><dt data-t="last"></dt><dd id="show-last"></dd></dl>
 <div class="row" id="controls"><button id="start" data-t="start" class="primary"></button><button id="stop" data-t="stop" class=""></button><button id="restart" data-t="restart" class=""></button></div>
-<p id="heroStatus" class="feedback" hidden></p>
 </section>
 <section id="service">
 <h2 data-t="service"></h2><p id="installed"></p>
@@ -70,7 +75,6 @@
 <div class="row" id="actions"><button id="back" data-t="back" class=""></button><button id="next" data-t="next" class="primary"></button><button id="save" data-t="save" class="primary"></button></div>
 <section id="remove"><p data-t="revokeHint"></p><label><span data-t="account"></span><input id="admin" type="password" autocomplete="off"></label><div class="row"><button id="disconnect" data-t="disconnect" class=""></button><button id="revoke" data-t="revoke" class="danger"></button></div></section>
 <div id="metrics"></div>
-<section id="viewer"><div class="row"><h2 data-t="logs"></h2><select id="filter"><option value="all" data-t="all"></option><option value="info" data-t="info"></option><option value="warn" data-t="warn"></option><option value="error" data-t="error"></option></select><button id="copy" data-t="copy" class=""></button><button id="clear" data-t="clear" class=""></button></div><pre id="log"></pre></section>
 <section id="reader"><label><span data-t="search"></span><input id="search" type="search" autocomplete="off"></label><div class="books"><div id="toc"></div><article id="article"></article></div></section>
 <section id="chat"><div id="messages"></div><form><label><span data-t="question"></span><input id="question" type="text" autocomplete="off"></label><button data-t="ask" class="primary"></button></form></section>
 </main>
