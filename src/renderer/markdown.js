@@ -129,6 +129,19 @@
       (line.includes('|') && next && isTableDivider(next))
   }
 
+  // Reads a code block whose fence is indented by up to `indent` spaces, which are not part of the code.
+  function readFence(lines, start, indent, info) {
+    const body = []
+    let index = start + 1
+    while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+      const line = lines[index++]
+      body.push(line.slice(Math.min(indent, line.match(/^\s*/)[0].length)))
+    }
+    const language = fenceLanguage(info)
+    const className = language ? ' class="language-' + language + '"' : ''
+    return {html: '<pre><code' + className + '>' + body.join('\n') + '</code></pre>', next: Math.min(index + 1, lines.length)}
+  }
+
   function renderList(lines, start, ordered) {
     const items = []
     const pattern = ordered ? /^\d+\.\s+(.*)$/ : /^[-*+]\s+(.*)$/
@@ -136,17 +149,36 @@
     while (index < lines.length) {
       const match = lines[index].match(pattern)
       if (!match) break
-      const parts = [match[1]]
+      const chunks = []
+      let parts = [match[1]]
+      const flush = () => {
+        if (parts.length) chunks.push(renderInline(parts.join(' ')))
+        parts = []
+      }
       index++
-      while (index < lines.length && lines[index].trim() && !pattern.test(lines[index]) &&
-        !isBlockStart(lines[index], lines[index + 1]) && /^\s+/.test(lines[index])) {
+      while (index < lines.length) {
+        // A blank line stays inside the item only when an indented code block follows it.
+        let next = index
+        while (next < lines.length && !lines[next].trim()) next++
+        const fence = (lines[next] || '').match(/^(\s+)```(.*)$/)
+        if (fence) {
+          flush()
+          const code = readFence(lines, next, fence[1].length, fence[2])
+          chunks.push(code.html)
+          index = code.next
+          continue
+        }
+        if (!lines[index].trim() || pattern.test(lines[index]) ||
+          isBlockStart(lines[index], lines[index + 1]) || !/^\s+/.test(lines[index])) break
         parts.push(lines[index].trim())
         index++
       }
-      items.push('<li>' + renderInline(parts.join(' ')) + '</li>')
+      flush()
+      items.push('<li>' + chunks.join('') + '</li>')
     }
     const tag = ordered ? 'ol' : 'ul'
-    return {html: '<' + tag + '>' + items.join('') + '</' + tag + '>', next: index}
+    const first = ordered ? Number(lines[start].match(/^\d{1,9}/)[0]) : 1
+    return {html: '<' + tag + (first === 1 ? '' : ' start="' + first + '"') + '>' + items.join('') + '</' + tag + '>', next: index}
   }
 
   function renderBlocks(escaped, depth = 0) {

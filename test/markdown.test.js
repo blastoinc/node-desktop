@@ -127,3 +127,12 @@ test('The page can reach the renderer when a bundler loads it as a module',()=>{
   assert.equal(page.BlastoMarkdown.renderMarkdown('**Ready**'),'<p><strong>Ready</strong></p>')
   assert.equal(page.module.exports,page.BlastoMarkdown)
 })
+
+test('Code blocks stay inside their list item and lists keep their first number',()=>{
+  for (const gap of ['','\n'])
+    assert.equal(renderMarkdown('1. Install\n' + gap + '   ```sh\n   npm ci\n\n     npm test\n   ```\n2. Apply'),
+      '<ol><li>Install<pre><code class="language-sh">npm ci\n\n  npm test</code></pre></li><li>Apply</li></ol>')
+  assert.equal(renderMarkdown('- Run\n  ```\n  <b>'),'<ul><li>Run<pre><code>&lt;b&gt;</code></pre></li></ul>')
+  assert.equal(renderMarkdown('- One\n\nText'),'<ul><li>One</li></ul><p>Text</p>')
+  assert.equal(renderMarkdown('3. Deploy\n4. Check'),'<ol start="3"><li>Deploy</li><li>Check</li></ol>')
+})
