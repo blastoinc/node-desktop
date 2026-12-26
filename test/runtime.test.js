@@ -20,6 +20,14 @@ test('heartbeat publishes metrics and accounts for active leases',async t=>{
   assert.equal(runtime.logs,undefined)
   assert.ok(!Object.values(runtime).includes('node-token'))
 })
+test('an account change clears the paused license, limits and metrics of the last account',()=>{
+  const runtime = new Runtime(()=>{},async()=>({}))
+  runtime.lock(Object.assign(Error('billingLocked'),{code:'LICENSE_SUSPENDED',base:'https://a.example'}))
+  runtime.hold(Object.assign(Error('limit'),{code:'FREE_PREMIUM_LIMIT',base:'https://a.example'}))
+  Object.assign(runtime,{metrics:{cpu_percent:42},last:1})
+  runtime.reset()
+  assert.deepEqual([runtime.billing,runtime.free,runtime.metrics,runtime.last,runtime.status],[null,null,undefined,undefined,'stopped'])
+})
 test('a stopped loop ignores late responses',async()=>{
   let release
   const runtime = new Runtime(()=>{},()=>new Promise(resolve=>{release=resolve}))

@@ -33,6 +33,12 @@ class Runtime {
     this.status = 'stopped'
     this.push()
   }
+  // Clears what the last account left behind, so its paused license or limit never shows for the next one.
+  reset() {
+    this.metrics = this.last = undefined
+    this.billing = this.free = null
+    this.stop()
+  }
   start(client,p,token,executor) {
     this.executor?.stop()
     this.executor = executor

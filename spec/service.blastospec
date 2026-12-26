@@ -25,7 +25,7 @@
     "worker":{"default":true,"modes":["host","docker"],"defaultMode":"host","optOut":"BLASTO_ENABLE_LOCAL_WORKER=false","modeOverride":"BLASTO_WORKER_MODE=docker"},
     "storage":{"localhost":"zero-config local storage","fileServer":"optional load-balanced file_server nodes"},
     "authorization":{"issuerVerification":"Core","algorithm":"Ed25519","publicKey":"LICENSE_ED25519_PUBLIC_KEY","secretKey":"CORE_SECRET_KEY","apiToken":"CORE_API_TOKEN","workerToken":"BLASTO_NODE_TOKEN","node_id":"local"},
-    "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data"}
+    "billing":{"http":402,"code":"LICENSE_SUSPENDED","optionalStatus":"suspended_unpaid","renewUrl":"HTTPS","action":"stop and preserve data","account":"A paused license or limit belongs to one account. Changing accounts clears it, then the new account gets its own status"}
   },
   "machineId":{
     "macos":"IOPlatformUUID from ioreg -rd1 -c IOPlatformExpertDevice",

@@ -118,7 +118,9 @@ function sessionCore() {
 async function rememberAccount(core,token) {
   const me = await coreFor(core).me(token)
   if (me.authenticated === false) throw Error('401')
+  // A refused registration leaves its warning without a node token.
   if (anyNodeToken()) await dropNodeSession()
+  else retireRuntime()
   const identity = identityFrom(me,token,core)
   const account = accounts.upsert({...identity,alternateId:accountId(core,'node:' + identity.subject)})
   sessionToken = token
@@ -251,10 +253,13 @@ function keepManaged() {
   const {core,localPort,localMode,workspace,providers} = store.data.profiles.worker
   if (localMode) store.data.managedWorker = {core,localPort,localMode,workspace,providers}
 }
+function retireRuntime() {
+  licenseKey = 'licenseUnknown'
+  runtime.reset()
+}
 async function dropNodeSession() {
   auth.pending = null
-  runtime.stop()
-  runtime.metrics = runtime.last = undefined
+  retireRuntime()
   const current = store.data.role
   keepManaged()
   for (const role of ROLES) {
@@ -292,20 +297,25 @@ function state() {
 async function refreshLicense() {
   const token = store.token()
   if (runtime.billing) { licenseKey = 'licensePaused'; return }
-  if (!token || !store.current.core) { licenseKey = 'licenseUnknown'; return }
+  const {core} = store.current
+  if (!token || !core) { licenseKey = 'licenseUnknown'; return }
+  // An answer that arrives after an account change belongs to the previous account.
+  const current = () => store.token() === token && store.current.core === core
   try {
-    const result = await coreFor(store.current.core).licenseStatus(token)
+    const result = await coreFor(core).licenseStatus(token)
+    if (!current()) return
     if (!result) licenseKey = 'licenseUnknown'
     else if (result.code === 'LICENSE_SUSPENDED' || result.status === 'suspended_unpaid') {
       licenseKey = 'licensePaused'
       runtime.lock(Object.assign(Error('billingLocked'),{
-        code:'LICENSE_SUSPENDED',base:store.current.core,renewUrl:result.renewUrl
+        code:'LICENSE_SUSPENDED',base:core,renewUrl:result.renewUrl
       }))
     }
     else if (result.valid === false) licenseKey = 'licensePaused'
     else if (result.valid === true || result.status === 'active' || result.status === 'grace') licenseKey = 'licenseActive'
     else licenseKey = 'licenseUnknown'
   } catch (err) {
+    if (!current()) return
     if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
     licenseKey = runtime.billing ? 'licensePaused' : 'licenseUnknown'
   }
