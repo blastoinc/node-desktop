@@ -1,6 +1,6 @@
 # Blasto Node
 
-Blasto Node connects a desktop machine to Blasto Core as an AI model server, compute worker or optional file server. It runs in the signed-in user's graphical session on macOS, Windows and Linux.
+Blasto Node connects a desktop machine to Blasto Core as any combination of AI model server, compute worker and file server. It runs in the signed-in user's graphical session on macOS, Windows and Linux.
 
 ## Connect a machine
 
@@ -9,7 +9,9 @@ Blasto Node connects a desktop machine to Blasto Core as an AI model server, com
 3. Install the optional login service and start the node. Check the status line and ID against Core. Closing the window leaves the tray active. Quit ends the process. In Settings, choose System, Light or Dark appearance. The default follows the operating system and the choice is cached locally so launch does not flash the wrong theme.
 4. Open Guides with CmdOrCtrl+/ or the help assistant with CmdOrCtrl+Shift+H. Questions and matched guide text go to the configured Core when connected. Offline answers use the bundled guides.
 
-Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. With Run jobs on this computer selected, nodes on macOS, Windows and Linux also start the job worker that comes with the app. Jobs use Git and the coding tools on the computer. Other profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker.
+On the dashboard, open **Manage node types**, choose another type, complete Setup and start it. Repeat to run all three. Choose separate folders for compute and storage. Each type has its own Core ID, token and heartbeat. Start and Stop control the selected type. Pause controls the entire connection. After an upgrade, start any previously inactive types you want to run together.
+
+Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. With Run jobs on this computer selected, nodes on macOS, Windows and Linux also start the job worker that comes with the app. Jobs use Git and the coding tools on the computer. Other profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker.
 
 ## Connect several Vibes
 

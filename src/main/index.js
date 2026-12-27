@@ -25,6 +25,7 @@ const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
 const {worker} = require('./worker-process')
+const {fileServer,storageAddress} = require('./file-server')
 const {folderOf,folderTaken,placeName,defaultFolder,overall} = require('./connections')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
@@ -32,6 +33,7 @@ const auth = new Auth()
 const turns = new Turns()
 let accounts,sessionToken,loginError=false,addingAccount=false,syncQueued=false,qrSession=null,qrTimer=null
 function executorFor(target,p,token) {
+  if (p.role === 'file_server') return fileServer(p,token)
   if (p.localMode) return stack.config({mode:p.localMode}).worker ? stack.executor(stackDir,p,token,()=>{
     target.stop()
     target.status = 'error'
@@ -39,7 +41,7 @@ function executorFor(target,p,token) {
   }) : undefined
   if (p.role === 'worker' && p.runJobs) return worker(p,token,target.push)
 }
-function start(client,p,token,target=runtime) {
+function start(client,p,token,target=selected()) {
   return target.start(client,p,token,executorFor(target,p,token))
 }
 async function installStack(value) {
@@ -54,8 +56,8 @@ async function installStack(value) {
     throw Error('disconnectFirst')
   // A refusal of the local Core must not lock the connection on screen.
   const refused = err=>{ throw beside ? Error(err.message) : err }
-  if (store.current.localMode) runtime.stop()
-  if (parked) background.get(parked)?.stop()
+  if (onScreen.localMode) foreground.worker.stop()
+  if (parked) background.get(parked)?.worker.stop()
   const {client,token} = await stack.install(stackDir,c,async fingerprint=>{
     const t = catalogs[store.data.language]
     const answer = await dialog.showMessageBox(win,{type:'warning',message:t.trustCA,detail:fingerprint,
@@ -85,7 +87,7 @@ async function installStack(value) {
     return
   }
   auth.pending = null
-  runtime.stop()
+  foreground.worker.stop()
   store.select('worker')
   store.update(p,token)
   store.data.nodeAccountId = owner
@@ -94,10 +96,24 @@ async function installStack(value) {
   await start(client,p,token)
 }
 let win,store,quitting,licenseKey='licenseUnknown',detectedRole
-const newRuntime = () => new Runtime(()=>publish())
-let runtime = newRuntime()
-// The loop of each connection that is not on screen, by its key in the settings.
+// Selection controls the editor. Each connection owns an independent heartbeat per role.
+function newGroup() {
+  const group = Object.fromEntries(ROLES.map(role=>[role,new Runtime(()=>publish())]))
+  for (const target of Object.values(group)) target.onSuspended = ()=>{
+    for (const sibling of Object.values(group)) if (sibling !== target) sibling.stop()
+  }
+  return group
+}
+let foreground = newGroup()
 const background = new Map()
+const selected = () => foreground[store.data.role]
+function stopGroup(group) {
+  if (group) for (const target of Object.values(group)) target.stop()
+}
+function stopAll() {
+  stopGroup(foreground)
+  for (const group of background.values()) stopGroup(group)
+}
 const send = data => win?.webContents.send('node:event',data)
 
 function appearance() {
@@ -152,7 +168,10 @@ async function rememberAccount(core,token) {
   addingAccount = false
   const changed = showConnection(account)
   // Signing in again replaces a registration that no longer works.
-  if (anyNodeToken() && runtime.status !== 'connected') await dropNodeSession()
+  if (store.token() && selected().status !== 'connected') {
+    if (store.registered(store.data,store.memory).length === 1) await dropNodeSession()
+    else disconnectRole()
+  }
   applyCore(core)
   return changed
 }
@@ -193,13 +212,13 @@ function claimConnection() {
 }
 function setAside() {
   if (!anyNodeToken()) return retireRuntime()
-  background.set(store.park(),runtime)
-  runtime = newRuntime()
+  background.set(store.park(),foreground)
+  foreground = newGroup()
 }
 function bring(key) {
-  runtime.stop()
+  stopGroup(foreground)
   store.open(key)
-  runtime = background.get(key) || newRuntime()
+  foreground = background.get(key) || newGroup()
   background.delete(key)
 }
 // Puts the connection of this account on screen. The one that was there keeps running in the background.
@@ -228,7 +247,7 @@ function settle() {
 }
 function forget(key) {
   keepManaged(store.data.parked[key].profiles.worker)
-  background.get(key)?.stop()
+  stopGroup(background.get(key))
   background.delete(key)
   store.remove(key)
 }
@@ -345,7 +364,14 @@ function keepManaged(p=store.data.profiles.worker) {
 }
 function retireRuntime() {
   licenseKey = 'licenseUnknown'
-  runtime.reset()
+  for (const target of Object.values(foreground)) target.reset()
+}
+function disconnectRole() {
+  const p = store.current
+  if (p.role === 'worker' && store.data.managedWorker?.core === p.core) delete store.data.managedWorker
+  auth.pending = null
+  selected().reset()
+  store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
 }
 async function dropNodeSession() {
   auth.pending = null
@@ -373,20 +399,22 @@ async function adoptAccount(account,chosen=false) {
   try { await registerAccount(store.current,sessionToken) }
   catch (err) { noteFailure(err) }
 }
-function runtimeOf({key,active}) {
-  if (active) return runtime
-  if (!background.has(key)) background.set(key,newRuntime())
+function groupOf({key,active}) {
+  if (active) return foreground
+  if (!background.has(key)) background.set(key,newGroup())
   return background.get(key)
 }
 function startBackground(key,p,token) {
-  return start(coreFor(p.core),p,token,runtimeOf({key}))
+  return start(coreFor(p.core),p,token,groupOf({key})[p.role])
 }
-// The connection on screen starts with the role shown there, as its own Start button does.
-function startConnection(connection) {
-  const p = connection.active ? store.current : connection.profile
-  const token = connection.active ? store.token() : connection.token
-  if (!token) throw Error('needsToken')
-  start(coreFor(p.core),p,token,runtimeOf(connection))
+function startConnection(connection,restart=false) {
+  const group = groupOf(connection)
+  for (const p of connection.profiles) {
+    const target = group[p.role]
+    if (p.enabled === false || !restart && ['starting','connected'].includes(target.status)) continue
+    const token = store.connectionToken(connection,p.role)
+    if (token) start(coreFor(p.core),p,token,target)
+  }
 }
 function connectionNamed(key) {
   const found = store.connections().find(connection=>connection.key === key)
@@ -396,16 +424,20 @@ function connectionNamed(key) {
 function publicConnections() {
   return store.connections().map(connection=>{
     const {key,active,owner,paused,profile} = connection
-    const {status,executor} = runtimeOf(connection)
+    const group = groupOf(connection)
+    const roles = connection.profiles.map(({role})=>({role,status:group[role].status}))
+    const status = overall(roles.map(item=>item.status))
+    const {executor} = group.worker
     const account = owner && accounts?.data.accounts.find(saved=>ownsNode(owner,saved))
-    return {key,active,paused,status,role:profile.role,place:placeName(profile.core),folder:folderOf(profile),
+    return {key,active,paused,status,roles,role:profile.role,place:placeName(profile.core),folder:folderOf(profile),
       email:account?.email || '',problem:executor?.problem || ''}
   })
 }
 function otherProfiles() {
-  return store.connections().filter(({active})=>!active).flatMap(({profiles})=>profiles)
+  return store.connections().flatMap(({profiles})=>profiles.filter(p=>p !== store.current))
 }
 function state() {
+  const runtime = selected()
   const {language,theme_preference,auto,installed,lastBlastoUrl} = store.data
   const {status,metrics,last} = runtime
   const shared = accounts ? accounts.publicState() : {accounts:[],active:null,activeAccountId:null}
@@ -423,6 +455,7 @@ function state() {
     accounts:shared.accounts,activeAccount:shared.active,otherApp:!!current && !nodeCredential(current),qr:publicQr()}
 }
 async function refreshLicense() {
+  const runtime = selected()
   const token = store.token()
   if (runtime.billing) { licenseKey = 'licensePaused'; return }
   const {core} = store.current
@@ -479,7 +512,7 @@ function validate(input) {
   }
   if (role === 'file_server') {
     if (!path.isAbsolute(storage)) throw Error('invalid')
-    return {...p,storage}
+    return {...p,storage,...storageAddress(input)}
   }
   if (!Object.hasOwn(defaults,backend)) throw Error('invalid')
   return {...p,backend,endpoint:normalizeUrl(input.endpoint,true)}
@@ -488,15 +521,21 @@ async function register(p,credential,kind) {
   auth.pending = null
   // Another app can change the active account while Core answers. The token belongs to this one.
   const owner = kind === 'save' ? store.data.nodeAccountId : nodeAccountId()
+  if (anyNodeToken() && !store.token() && p.core !== store.core) throw Error('disconnectFirst')
   const client = coreFor(p.core)
   if ((store.token() || standsAlone()) && kind !== 'save') throw Error('disconnectFirst')
   if (kind !== 'save' && !credential?.trim()) throw Error('invalid')
+  if (p.role === 'file_server') {
+    Object.assign(p,storageAddress(p))
+    if (otherProfiles().some(other=>other.role === 'file_server' && (other.filePort || 9001) === p.filePort))
+      throw Error('portInUse')
+  }
   const folder = folderOf(p)
   if (folderTaken(folder,otherProfiles())) throw Error('folderInUse')
   if (folder) try { fs.mkdirSync(folder,{recursive:true,mode:0o700}) } catch { throw Error('invalid') }
   const token = kind === 'save' ? store.token() :
     kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
-  const resume = runtime.status !== 'stopped'
+  const resume = selected().status !== 'stopped'
   if (token) {
     try { await client.register(token,{...p,...await sample(p)}) }
     catch (err) {
@@ -504,7 +543,7 @@ async function register(p,credential,kind) {
       throw err
     }
   }
-  runtime.free = null
+  selected().free = null
   store.update(p,token)
   store.data.nodeAccountId = token ? owner : store.data.nodeAccountId
   if (token) delete store.data.lastOwner
@@ -514,6 +553,7 @@ async function register(p,credential,kind) {
   publish(kind === 'save' ? 'settings':'finish','saved')
 }
 async function execute(action,value) {
+  const runtime = selected()
   const p = store.current
   const token = store.token()
   const client = p.core ? coreFor(p.core) : null
@@ -574,9 +614,18 @@ async function execute(action,value) {
       break
     case 'select':
       auth.pending = null
-      runtime.stop()
-      runtime.metrics = runtime.last = undefined
+      const core = store.core
       store.select(value)
+      if (value === 'file_server' && !store.current.filePort) {
+        const used = otherProfiles().filter(p=>p.role === value).map(p=>p.filePort || 9001)
+        let port = 9001
+        while (used.includes(port)) port++
+        store.current.filePort = port
+      }
+      if (!store.token() && anyNodeToken()) {
+        store.current.core = core
+        store.save()
+      }
       publish('profile')
       return
     case 'browser':
@@ -730,6 +779,7 @@ async function execute(action,value) {
       if (!token) throw Error('needsToken')
       if (!client) throw Error('url')
       if (action === 'restart') runtime.stop()
+      p.enabled = true
       store.pause('',false)
       start(client,p,token)
       await refreshLicense()
@@ -741,15 +791,14 @@ async function execute(action,value) {
       const all = store.connections().filter(({paused})=>value !== 'login' && action === 'startAll' || !paused)
       if (!all.length && value !== 'login') throw Error('needsToken')
       for (const connection of all) {
-        if (connection.active && !store.token()) continue
         store.pause(connection.key,false)
-        startConnection(connection)
+        startConnection(connection,action === 'restartAll')
       }
       await refreshLicense()
       return
     }
     case 'stopAll':
-      for (const target of [runtime,...background.values()]) target.stop()
+      stopAll()
       return
     case 'openConnection': {
       stopQr()
@@ -777,7 +826,7 @@ async function execute(action,value) {
     case 'pauseConnection': {
       const connection = connectionNamed(value)
       store.pause(value,true)
-      runtimeOf(connection).stop()
+      stopGroup(groupOf(connection))
       return
     }
     case 'removeConnection': {
@@ -795,11 +844,9 @@ async function execute(action,value) {
       await client.revoke(value.trim() || token,p.node_id)
       // Fall through to remove local credentials only after success.
     case 'disconnect':
-      if (p.role === 'worker' && store.data.managedWorker?.core === p.core) delete store.data.managedWorker
-      auth.pending = null
-      runtime.stop()
-      runtime.metrics = runtime.last = undefined
-      store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
+      disconnectRole()
+      const [remaining] = store.registered(store.data,store.memory)
+      if (remaining) store.select(remaining)
       settle()
       return
     case 'install':
@@ -816,9 +863,9 @@ async function execute(action,value) {
 }
 // Shows the billing, account recovery or upgrade controls that belong to a refused registration.
 function holdFailure(err) {
-  if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
+  if (err.code === 'LICENSE_SUSPENDED') selected().lock(err)
   if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
-    runtime.hold(err)
+    selected().hold(err)
     publish()
     return true
   }
@@ -870,7 +917,7 @@ async function dispatch(action,value,wait) {
     case 'openLink': return shell.openExternal(safeExternalUrl(value))
     case 'ask': {
       const token = store.token()
-      const core = runtime.status === 'connected' && token ? coreFor(store.current.core) : null
+      const core = selected().status === 'connected' && token ? coreFor(store.current.core) : null
       return ask(value.slice(0,1000),store.data.language,core,token)
     }
   }
@@ -957,7 +1004,7 @@ async function syncShared() {
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('before-quit',()=>{ quitting = true; for (const target of [runtime,...background.values()]) target.stop() })
+  app.on('before-quit',()=>{ quitting = true; stopAll() })
   app.on('activate',()=>open())
   app.on('open-url',(event,url)=>{event.preventDefault(); receive(url)})
   app.on('second-instance',(_,args)=>{

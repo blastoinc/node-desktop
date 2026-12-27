@@ -98,7 +98,7 @@ test('renderer state never includes shared account tokens',()=>{
   assert.match(app,/const current = data\?\.qr/)
   assert.match(main,/async function dropNodeSession\(\) \{\n  auth\.pending = null\n  retireRuntime\(\)/)
   // A sign-in shows the connection of its own account before it replaces anything.
-  assert.match(main,/const changed = showConnection\(account\)\n[^\n]*\n  if \(anyNodeToken\(\) && runtime\.status !== 'connected'\) await dropNodeSession\(\)/)
+  assert.match(main,/const changed = showConnection\(account\)\n[^\n]*\n  if \(store\.token\(\) && selected\(\)\.status !== 'connected'\) \{\n    if \(store\.registered\(store\.data,store\.memory\)\.length === 1\) await dropNodeSession\(\)\n    else disconnectRole\(\)/)
   // The renderer gets a list of connections without their tokens.
   const list = main.slice(main.indexOf('function publicConnections'),main.indexOf('function otherProfiles'))
   assert.match(list,/return \{key,active,paused,status,/)

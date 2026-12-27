@@ -49,6 +49,7 @@ for (const role of ['worker','model_server','file_server']) test('account to rev
     assert.ok(!body.storage)
   } else if (role==='file_server') {
     assert.equal(body.storage,p.storage)
+    assert.equal(body.endpoint_url,'http://127.0.0.1:9001')
     assert.equal(body.workspace,p.storage)
     assert.ok(!body.backend)
     assert.ok(!body.providers)

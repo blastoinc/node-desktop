@@ -11,7 +11,7 @@
     "repository":"blastoinc/core",
     "discovery":["/api/capabilities","/api/health"],
     "roles":["model_server","worker","file_server"],
-    "fileServer":{"role":"file_server","default":false,"directory":"storage"},
+    "fileServer":{"role":"file_server","default":false,"directory":"storage","endpoint_url":"Loopback HTTP on filePort (default 9001), or a trusted HTTPS reverse proxy origin. Serve authenticated /objects on loopback only after a successful heartbeat. Store each registration separately under .blasto-objects."},
     "routes":["/api/auth/me","/api/auth/qr/create","/api/auth/qr/status","/api/nodes/tokens","/api/nodes/register","/api/nodes/{node_id}/heartbeat","/api/nodes/{node_id}/revoke","/api/help/ask","/api/license/status"],
     "compatibility":"Accept additive responses and tolerate missing optional routes.",
     "register":{"optionalFields":["machine_hash"],"machineHash":"SHA-256 of blasto-machine-v1 plus OS name and lowercase hardware UUID. The raw UUID never leaves the computer. Omit the field when the UUID is unavailable."},
@@ -36,6 +36,7 @@
     "missing":null
   },
   "connections":{
+    "concurrentRoles":"One computer can run any combination of worker, file_server and model_server. Register each type with its own ID and role-scoped token. Selecting a type preserves other heartbeats. Start and Stop target the displayed type. Connection controls and login apply to enabled types together. Legacy inactive types require an explicit Start. Compute and storage folders must not overlap.",
     "unit":"One connection for each account and Core. Each has its own profiles, node IDs, tokens, folder, heartbeat and worker process. All of them run at the same time.",
     "storage":"settings.json keeps the connection on screen at the top level, where older versions read it, and the others under parked. Tokens stay in safeStorage or session memory.",
     "switch":"Changing the account changes the connection on screen. The other one keeps running. A change made in another Blasto app never registers one more connection by itself. Open works for every connection. One that has no account stays on screen until the active account changes.",
@@ -68,7 +69,7 @@
     "core":"",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional. Save the model server that was found before a sign-in registers it, and never replace one the person chose.",
     "hidden":["workerMode","accountToken","nodeJoinToken"],
-    "disclosure":"Show the selected role and collapse role choices. The workspace, providers, model endpoint and storage fields remain visible for their respective roles.",
+    "disclosure":"Show role choices and per-role status on the dashboard. Initially collapse choices in setup. The workspace, providers, model endpoint and storage fields remain visible for their respective roles.",
     "providers":"For a compute node, show one checkbox per provider and preselect the saved provider IDs. Include previously saved custom IDs among the choices and provide an optional field for additional configured IDs. Require at least one provider and store selected IDs in the existing providers array."
   },
   "dashboard":{"status":"one plain status line"},

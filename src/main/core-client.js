@@ -176,7 +176,7 @@ class CoreClient {
     const fields = role === 'model_server'
       ? {backend,endpoint,endpoint_url:endpoint,models,active_requests}
       : role === 'file_server'
-        ? {storage,workspace:storage}
+        ? {storage,workspace:storage,endpoint_url:p.fileUrl || 'http://127.0.0.1:' + (p.filePort || 9001)}
         : {providers,workspace}
     const payload = {node_id,role,labels,max_concurrency,capabilities,...fields}
     let machine_hash = null

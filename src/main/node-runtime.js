@@ -14,6 +14,7 @@ class Runtime {
     this.generation = 0
   }
   lock(error) {
+    this.onSuspended?.()
     this.billing = error
     this.stop()
     this.status = "billingLocked"
@@ -61,7 +62,8 @@ class Runtime {
           metrics.active_jobs = activeJobs
         }
         delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
-        executor?.start()
+        await executor?.start()
+        if (generation !== this.generation) return
         this.billing = null
         this.free = null
         this.last = Date.now()
