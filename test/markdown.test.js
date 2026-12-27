@@ -76,11 +76,10 @@ test('escapes raw HTML before Markdown and blocks unsafe links',()=>{
   assert.match(html,/<pre><code>[\s\S]*&lt;iframe src=&quot;https:\/\/evil.test&quot;&gt;&lt;\/iframe&gt;[\s\S]*<\/code><\/pre>/)
 })
 
-test('Docs guides keep headings, code and the core-safety link',()=>{
+test('Docs guides keep headings and code',()=>{
   const html = renderMarkdown(guides.en.find(doc=>doc.id==='getting-started').body)
   assert.match(html,/<h2>Prepare the machine<\/h2>/)
   assert.match(html,/<code>CORE_SECRET_KEY<\/code>/)
-  assert.match(html,/<a href="https:\/\/github.com\/blastoinc\/core-safety" rel="noopener noreferrer">core-safety<\/a>/)
   assert.doesNotMatch(html,/<script/i)
 })
 

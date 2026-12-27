@@ -4,8 +4,6 @@ Blasto Node connects a desktop machine to Blasto Core as an AI model server, com
 
 ## Connect a machine
 
-Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on in front of every Blasto Core deployment. It runs in enforce mode, blocks serious public safety harms and fails closed on content requests. Worker registration and task claims use the fast path. The gateway screens task prompts and reports.
-
 1. Follow the setup checklist in Blasto Core. In Setup, open that checklist. Blasto Node looks for a local model server and otherwise starts as a compute worker. File Server Node stays off until you select it. When Core runs on localhost, it stores files locally with no extra setup.
 2. Enter your self-hosted Blasto URL and choose Sign in with Blasto Core. A bare hostname becomes HTTPS. HTTP is allowed for localhost and 127.0.0.1. The last URL is remembered. One sign-in is shared across Blasto desktop apps. Sign in with QR code uses the Blasto mobile app. More options can sign in with a username and password.
 3. Install the optional login service and start the node. Check the status line and ID against Core. Closing the window leaves the tray active. Quit ends the process. In Settings, choose System, Light or Dark appearance. The default follows the operating system and the choice is cached locally so launch does not flash the wrong theme.
