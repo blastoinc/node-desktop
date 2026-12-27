@@ -1,7 +1,18 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
-let data,t,view,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false,qrTick
+let data,t,view,started=false,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false,qrTick
 const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
+// Until the first state is on screen, any error would leave an empty window. The page says so in both languages,
+// because the catalog comes with that state.
+function startupProblem() {
+  if (started) return
+  document.body.classList.add('signed-out')
+  $('login').hidden = true
+  $('startupProblem').hidden = false
+}
+addEventListener('error',startupProblem)
+addEventListener('unhandledrejection',startupProblem)
+$('reload').onclick = ()=>location.reload()
 function element(tag,text) {
   const el = document.createElement(tag)
   el.textContent = text
@@ -302,6 +313,8 @@ function update({data:next,view:page,notice:key}) {
   if (key) notice(t[key], ['failed','stackFailed','signOutUnconfirmed'].includes(key) ? 'error' : 'success')
   renderAccounts()
   document.querySelector('main').hidden = !!data.login
+  started = true
+  $('startupProblem').hidden = true
 }
 function loginUrl() {
   return $('blastoUrl').value.trim()

@@ -98,7 +98,7 @@ test('Spanish copy uses formal usted and reserves em dashes for empty values',()
     for (const [,key,value] of strings.matchAll(/"([^"]+)"\s*=\s*"((?:\\.|[^"\\])*)"/g))
       checkSpanish(file+' '+key,value)
   }
-  // The language picker is hardcoded so it works before the catalog loads.
-  for (const [,value] of html.matchAll(/(?:<option value="es">|aria-label="English \/ )([^"<]+)/g))
-    checkSpanish('index.html language picker',value)
+  // The language picker and the startup problem are hardcoded so they work before the catalog loads.
+  for (const [,value] of html.matchAll(/(?:<option value="es">|aria-label="English \/ |lang="es">)([^"<]+)/g))
+    checkSpanish('index.html',value)
 })

@@ -34,8 +34,8 @@ class Page {
     }
   }
   static async open() {
-    const until = Date.now() + START_MS
-    while (Date.now() < until) {
+    const end = Date.now() + START_MS
+    while (Date.now() < end) {
       try {
         const pages = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json()
         const url = pages.find(({type,url})=>type === 'page' && url.endsWith('/renderer/index.html'))?.webSocketDebuggerUrl
@@ -57,7 +57,8 @@ class Page {
     return new Promise(resolve=>this.waiting.set(id,resolve))
   }
   async evaluate(expression) {
-    const {result,exceptionDetails} = await this.send('Runtime.evaluate',{expression,returnByValue:true})
+    const {result,exceptionDetails,error} = await this.send('Runtime.evaluate',{expression,returnByValue:true})
+    if (error) throw Error(error.message)
     if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text)
     return result.value
   }
@@ -70,7 +71,38 @@ const VISIBLE = `(()=>{
     unlabeled:[...document.querySelectorAll('nav button')].filter(el=>el.checkVisibility() && !el.innerText.trim()).length}
 })()`
 
-async function check(file,name,files,ready) {
+async function picture(page,name) {
+  const {data} = await page.send('Page.captureScreenshot')
+  fs.mkdirSync('dist/smoke',{recursive:true})
+  fs.writeFileSync(path.join('dist/smoke',name + '.png'),Buffer.from(data,'base64'))
+}
+async function until(page,ready) {
+  const end = Date.now() + 15000
+  let seen
+  do {
+    await wait(250)
+    // The page cannot answer while it loads again.
+    seen = await page.evaluate(VISIBLE).catch(err=>({error:err.message,heading:[],buttons:[]}))
+  } while (!ready(seen) && Date.now() < end)
+  return seen
+}
+// Breaks the first load of the page, then presses Try again once it works.
+async function recover(page,ready) {
+  await page.send('Page.enable')
+  const {identifier} = await page.send('Page.addScriptToEvaluateOnNewDocument',
+    {source:"Element.prototype.replaceChildren = ()=>{ throw Error('smoke') }"})
+  await page.send('Page.reload')
+  const label = 'Try again / Reintentar'
+  const seen = await until(page,({buttons})=>buttons.includes(label))
+  await picture(page,'startup-problem')
+  if (!seen.buttons.includes(label)) throw Error('A startup error left an empty window: ' + JSON.stringify(seen))
+  await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier})
+  await page.evaluate("document.getElementById('reload').click()")
+  const after = await until(page,seen=>ready(seen) && !seen.buttons.includes(label))
+  if (!ready(after)) throw Error('Try again did not bring the app back: ' + JSON.stringify(after))
+}
+
+async function check(file,name,files,ready,then) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-node-smoke-'))
   const settings = path.join(home,'settings')
   fs.mkdirSync(settings)
@@ -83,16 +115,11 @@ async function check(file,name,files,ready) {
   let page,seen
   try {
     page = await Promise.race([Page.open(),gone.then(()=>{ throw Error('The app closed while starting') })])
-    const until = Date.now() + 15000
-    do {
-      await wait(250)
-      seen = await page.evaluate(VISIBLE)
-    } while (!ready(seen) && Date.now() < until)
-    const {data} = await page.send('Page.captureScreenshot')
-    fs.mkdirSync('dist/smoke',{recursive:true})
-    fs.writeFileSync(path.join('dist/smoke',name + '.png'),Buffer.from(data,'base64'))
+    seen = await until(page,ready)
+    await picture(page,name)
     if (!ready(seen)) throw Error('The window has nothing to use')
     if (page.errors.length) throw Error('The page reported an error')
+    await then?.(page,ready)
     console.log(name + ': ' + JSON.stringify(seen))
   } catch (err) {
     throw Error([name + ': ' + err.message,JSON.stringify(seen),...(page?.errors || []),log.join('')].join('\n'))
@@ -119,7 +146,7 @@ async function main(dist='dist') {
   const usable = label=>({buttons,unlabeled,heading})=>!unlabeled && heading.length > 0 && buttons.includes(label)
   const failed = []
   for (const args of [
-    ['first-run',{},usable('Sign in with Blasto Core')],
+    ['first-run',{},usable('Sign in with Blasto Core'),recover],
     ['older-settings',older,usable('Panel')]
   ]) await check(file,...args).catch(err=>failed.push(err.message))
   if (failed.length) throw Error(failed.join('\n\n'))
