@@ -143,9 +143,23 @@ const profile = (role,extra)=>({role,node_id:'node-' + role,core:'',backend:'oll
 const core = 'http://127.0.0.1:9'
 const older = {
   'settings/settings.json':{language:'es',theme:'light',role:'worker',installed:false,auto:false,sealed:{},
-    profiles:{worker:profile('worker',{core,labels:['gpu'],max_concurrency:2}),model_server:profile('model_server',{core})}},
+    profiles:{worker:profile('worker',{core,providers:['codex','Team CLI'],labels:['gpu'],max_concurrency:2}),model_server:profile('model_server',{core})}},
   'shared-accounts.json':{schemaVersion:1,activeAccountId:core + '|person@example.org',accounts:[{id:core + '|person@example.org',
     baseUrl:core,coreUrl:core,email:'person@example.org',displayName:'Person',tokens:{sessionCookie:'blasto_core=smoke'}}]}
+}
+async function checkProviderChoices(page) {
+  await page.evaluate("document.querySelector('[data-view=setup]').click()")
+  const saved = await page.evaluate(`[...document.querySelectorAll('#providerChoices input:checked')].map(input => input.value)`)
+  if (!saved.includes('codex') || !saved.includes('Team CLI') || saved.length !== 2)
+    throw Error('Missing saved provider choices: ' + JSON.stringify(saved))
+  await page.evaluate(`document.querySelectorAll('#providerChoices input:checked').forEach(input => input.click());
+    document.getElementById('next').click()`)
+  if (!await page.evaluate("document.activeElement === document.querySelector('#providerChoices input')"))
+    throw Error('An empty provider selection must focus the choices')
+  await page.evaluate(`document.querySelector('#providerChoices input[value=claude]').click();
+    document.getElementById('next').click()`)
+  if (!await page.evaluate("!document.getElementById('address').hidden"))
+    throw Error('Selecting a provider must allow the next setup step')
 }
 async function main(dist='dist') {
   const file = executable(dist)
@@ -153,7 +167,7 @@ async function main(dist='dist') {
   const failed = []
   for (const args of [
     ['first-run',{},usable('Sign in with Blasto Core'),recover],
-    ['older-settings',older,usable('Panel')]
+    ['older-settings',older,usable('Panel'),checkProviderChoices]
   ]) await check(file,...args).catch(err=>failed.push(err.message))
   if (failed.length) throw Error(failed.join('\n\n'))
 }

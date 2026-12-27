@@ -68,9 +68,34 @@ function click(id,fn) { $(id).onclick = handle(fn) }
 function date(time) {
   return time ? new Intl.DateTimeFormat(data.language,{dateStyle:'medium',timeStyle:'medium'}).format(time) : '-'
 }
+// Names are the case-sensitive keys used in the workspace's provider configuration.
+const providerLabels = new Map([
+  ['codex','Codex'], ['claude','Claude Code'], ['grok','Grok'],
+  ['gemini_cli','Gemini CLI'], ['ollama','Ollama']
+])
+function fillProviders(saved = []) {
+  const selected = new Set(saved)
+  const choices = new Set([...providerLabels.keys(), ...selected])
+  $('providerChoices').replaceChildren(...Array.from(choices, name => {
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.value = name
+    checkbox.checked = selected.has(name)
+    const label = document.createElement('label')
+    label.append(checkbox, element('span', providerLabels.get(name) || name))
+    return label
+  }))
+  $('providerNames').value = ''
+}
+function selectedProviders() {
+  const checked = Array.from($('providerChoices').querySelectorAll('input:checked'), input => input.value)
+  const additional = $('providerNames').value.split(',').map(name => name.trim()).filter(Boolean)
+  return [...new Set([...checked, ...additional])]
+}
 function fill() {
   const p = data.profile
-  for (const key of ['workspace','backend','endpoint','core','providers']) $(key).value = p[key] ?? ''
+  for (const key of ['workspace','backend','endpoint','core']) $(key).value = p[key] ?? ''
+  fillProviders(p.providers)
   if (!$('core').value) $('core').value = data.lastBlastoUrl || ''
   $('storageDir').value = p.storage ?? ''
   $('runJobs').checked = !!p.runJobs
@@ -154,9 +179,8 @@ function renderQr() {
   if (!qrTick) qrTick = setInterval(tick, 1000)
 }
 function profile() {
-  const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),runJobs:$('runJobs').checked}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:selectedProviders(),runJobs:$('runJobs').checked}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
@@ -365,7 +389,13 @@ for (const id of ['detect','probe']) click(id,async()=>{
   $('found').dataset.kind = selected.models.length ? 'success' : 'warning'
   feedback('setupStatus', selected.models.join(', ') || t.none, selected.models.length ? 'success' : 'warning')
 })
+function requireProvider() {
+  if (data.profile.role !== 'worker' || selectedProviders().length) return
+  $('providerChoices').querySelector('input').focus()
+  throw Error(t.providerHint)
+}
 click('next',async()=>{
+  if (step===1) requireProvider()
   if (step===3) return navigate('dashboard')
   const next = step+1
   if (step===1 && data.registered) await call('save',profile())
@@ -461,7 +491,10 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') closeAccountMenu()
 })
 $('blastoUrl').oninput = () => { $('retryLogin').hidden = !data?.loginError }
-click('save',()=>call('save',profile()))
+click('save',()=>{
+  requireProvider()
+  return call('save',profile())
+})
 for (const id of ['start','stop','restart']) click(id,async()=>{
   notice(t.waiting,'info')
   await call(id)

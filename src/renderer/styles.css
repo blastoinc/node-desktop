@@ -121,6 +121,12 @@ button.active,nav button.active,#toc button.active,.modes .active{color:var(--bl
 label{display:block;font-size:14px;margin:10px 0}
 input:not([type=checkbox]),label select{display:block;width:100%;margin:6px 0 14px;background:var(--blasto-bg-sunken);color:var(--blasto-ink)}
 input{accent-color:var(--blasto-accent)}
+#providers{border:0;padding:0;margin:16px 0;min-width:0}
+#providers legend{font-weight:600;padding:0}
+#providerHint{margin:4px 0 8px}
+#providerChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:4px 12px}
+#providerChoices label{display:flex;align-items:center;gap:8px;margin:0;min-height:36px;overflow-wrap:anywhere;cursor:pointer}
+#providerChoices input{min-height:0;width:16px;height:16px;padding:0;flex:none}
 .grid,#metrics,.books,#steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .modes{grid-template-columns:repeat(3,minmax(0,1fr))}
 .modes button{text-align:left;padding:18px;font-size:17px;border-radius:var(--blasto-radius-card);background:var(--blasto-surface-alt)}
