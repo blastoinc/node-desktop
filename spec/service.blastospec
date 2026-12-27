@@ -6,7 +6,7 @@
   "repository":"blastoinc/node-desktop",
   "appId":"dev.blasto.node.desktop",
   "platforms":["macOS","Windows","Linux"],
-  "distribution":{"contents":"compiled","entryPoint":"dist-app/main.js","sourceMaps":false,"downloads":{"address":"https://downloads.blasto.dev/node-desktop/","source":"published GitHub Release, signature and checksums verified","versions":"v<version>/ is immutable","latest":["latest/Blasto-Node-mac-arm64.dmg","latest/Blasto-Node-mac-x64.dmg","latest/Blasto-Node-windows-x64.exe","latest/Blasto-Node-linux-x64.AppImage","latest/Blasto-Node-linux-x64.deb"],"rule":"Blasto Vibe links the latest names, so they stay the same for every version. Only the Publish download workflow writes them."}},
+  "distribution":{"contents":"compiled","entryPoint":"dist-app/main.js","sourceMaps":false,"downloads":{"address":"https://downloads.blasto.dev/node-desktop/","source":"published GitHub Release, signature and checksums verified","versions":"v<version>/ is immutable","latest":["latest/Blasto-Node-mac-arm64.dmg","latest/Blasto-Node-mac-x64.dmg","latest/Blasto-Node-windows-x64.exe","latest/Blasto-Node-linux-x64.AppImage","latest/Blasto-Node-linux-x64.deb"],"checksums":["latest/SHA256SUMS","latest/SHA256SUMS.asc"],"rule":"Blasto Vibe links the latest names, so they stay the same for every version. Only the Publish download workflow writes them."}},
   "core":{
     "repository":"blastoinc/core",
     "discovery":["/api/capabilities","/api/health"],
