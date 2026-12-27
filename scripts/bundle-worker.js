@@ -6,6 +6,8 @@ const {createHash} = require('node:crypto')
 const {execFileSync} = require('node:child_process')
 const vendor = path.join(__dirname,'../vendor/worker')
 const manifest = require('../vendor/worker/worker.json')
+// Git for Windows brings another tar, which takes C: for the name of a server.
+const TAR = process.platform === 'win32' ? path.join(process.env.SystemRoot,'System32/tar.exe') : 'tar'
 
 // Every download is pinned. To update one, take the address and SHA-256 from its publisher.
 const runtime = (target,sha256)=>({sha256,url:'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/' +
@@ -39,26 +41,42 @@ const TARGETS = {
         'a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2'),
       wheel('58/f5/f32332f6ed7c4938c234a69c8a67bb6392fc9923374a7ebc05a405f96d4b/cryptography-51.0.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl',
         'aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9')]
+  },
+  'win-x64':{
+    python:runtime('x86_64-pc-windows-msvc','8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932'),
+    wheels:[pycparser,
+      wheel('60/a6/8b149b2c3f2e11aaa1618ef64500b45f50f22c57a977a4dff1aff1f91042/cffi-2.1.1-cp313-cp313-win_amd64.whl',
+        '1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d'),
+      wheel('18/83/bf4889a36372945397435ab22b9129de03c8c3c6ae5f511fdb160e97797f/cryptography-51.0.1-cp311-abi3-win_amd64.whl',
+        '4cff43c6fde29acf0466adca952a9be5832e08fc4486d2e2bc500578b15c4854')]
   }
 }
-// The worker needs file locks that Windows does not have.
-const PLATFORMS = {darwin:['mac-arm64','mac-x64'],linux:['linux-x64'],win32:[]}
+const PLATFORMS = {darwin:['mac-arm64','mac-x64'],linux:['linux-x64'],win32:['win-x64']}
+// Python for Windows has a layout of its own.
+const layout = target=>target.startsWith('win') ? {python:'python.exe',lib:'Lib',unused:WINDOWS_UNUSED}
+  : {python:'bin/python3.13',lib:'lib/python3.13',unused:UNUSED}
 
 // Parts of Python that the worker never loads. python3.13 has the interpreter built in and needs no libpython.
+const LIBRARY = ['ensurepip','idlelib','lib2to3','pydoc_data','test','tkinter','turtledemo','turtle.py','venv',/^config-/]
 const UNUSED = {
   '':['include','share'],
   lib:[/^(?!python3\.13$|libncursesw)/],
-  'lib/python3.13':['ensurepip','idlelib','lib2to3','pydoc_data','test','tkinter','turtledemo','turtle.py','venv',/^config-/],
+  'lib/python3.13':LIBRARY,
   'lib/python3.13/lib-dynload':[/^_(?:tkinter|xxtestfuzz|test)/,/^xx/],
-  'lib/python3.13/site-packages':[/./]
+  'lib/python3.13/site-packages':[/./],
+  bin:[/^(?!python3\.13$)/]
 }
-function trim(root) {
-  for (const [dir,names] of Object.entries(UNUSED))
+const WINDOWS_UNUSED = {
+  '':['include','libs','Scripts','tcl','pythonw.exe'],
+  Lib:LIBRARY,
+  DLLs:[/^_(?:tkinter|test|ctypes_test)/,/^t(?:cl|k)\d/],
+  'Lib/site-packages':[/./]
+}
+function trim(root,unusedParts = UNUSED) {
+  for (const [dir,names] of Object.entries(unusedParts))
     for (const name of fs.readdirSync(path.join(root,dir)))
       if (names.some(unused=>unused === name || unused instanceof RegExp && unused.test(name)))
         fs.rmSync(path.join(root,dir,name),{recursive:true})
-  for (const name of fs.readdirSync(path.join(root,'bin')))
-    if (name !== 'python3.13') fs.rmSync(path.join(root,'bin',name))
 }
 
 function verified(data,sha256,name) {
@@ -88,8 +106,8 @@ async function download({url,sha256},dir) {
 // Compiled files without sources beside them. The signature of the app skips them one by one, see signIgnore.
 const FINISH = `
 import compileall, pathlib, py_compile, shutil, sys, zipfile
-root, *wheels = sys.argv[1:]
-packages = pathlib.Path(root, "lib/python3.13/site-packages")
+root, lib, *wheels = sys.argv[1:]
+packages = pathlib.Path(root, lib, "site-packages")
 for wheel in wheels:
     zipfile.ZipFile(wheel).extractall(packages)
 for cache in [*pathlib.Path(root).rglob("__pycache__")]:
@@ -102,30 +120,31 @@ for source in [*pathlib.Path(root).rglob("*.py"), *pathlib.Path(root).rglob("*.p
 `
 async function bundle(target,out,python) {
   const {python:interpreter,wheels} = TARGETS[target]
+  const {python:file,lib,unused} = layout(target)
   const root = path.join(out,target)
   const downloads = path.join(out,'downloads')
   fs.mkdirSync(downloads,{recursive:true})
   fs.rmSync(root,{recursive:true,force:true})
   fs.mkdirSync(root)
-  execFileSync('tar',['-xzf',await download(interpreter,downloads),'-C',root,'--strip-components','1'])
-  trim(root)
+  execFileSync(TAR,['-xzf',await download(interpreter,downloads),'-C',root,'--strip-components','1'])
+  trim(root,unused)
   const files = []
   for (const item of wheels) files.push(await download(item,downloads))
   const archive = path.join(vendor,'blasto-node.tar.gz')
   verified(fs.readFileSync(archive),manifest.sha256,archive)
-  execFileSync('tar',['-xzf',archive,'-C',path.join(root,'lib/python3.13/site-packages')])
-  execFileSync(python || path.join(root,'bin/python3.13'),['-I','-B','-c',FINISH,root,...files],{stdio:'inherit'})
+  execFileSync(TAR,['-xzf',archive,'-C',path.join(root,lib,'site-packages')])
+  execFileSync(python || path.join(root,file),['-I','-B','-c',FINISH,root,lib,...files],{stdio:'inherit'})
   return root
 }
 async function main(platform = process.platform) {
   const out = path.resolve('build/worker')
-  const own = {darwin:'mac',linux:'linux'}[process.platform] + '-' + process.arch
+  const own = {darwin:'mac',linux:'linux',win32:'win'}[process.platform] + '-' + process.arch
   // This computer can run only its own Python. The bytecode is the same for every target.
   const targets = [...PLATFORMS[platform]].sort((a,b)=>(b === own) - (a === own))
   let python
   for (const target of targets) {
     const root = await bundle(target,out,python)
-    python ??= path.join(root,'bin/python3.13')
+    python ??= path.join(root,layout(target).python)
     console.log('Bundled worker ' + manifest.version + ' in ' + root)
   }
 }
@@ -133,4 +152,4 @@ if (require.main === module) main(...process.argv.slice(2)).catch(err=>{
   console.error(err.message)
   process.exitCode = 1
 })
-module.exports = {TARGETS,PLATFORMS,trim,verified}
+module.exports = {TARGETS,PLATFORMS,WINDOWS_UNUSED,trim,verified}

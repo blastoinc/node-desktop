@@ -47,16 +47,17 @@
     "worker":{
       "setting":"runJobs",
       "default":"On for new compute profiles. Off for profiles saved by older versions.",
-      "platforms":["macOS","Linux"],
-      "command":"The compiled worker in the app's resources, run by the Python that ships beside it with -I and -B. Source runs use a blasto-node command on PATH.",
-      "bundle":{"source":"vendor/worker, compiled from a Core commit","folder":"worker in the app's resources","python":"3.13","platforms":["macOS arm64","macOS x64","Linux x64"],"updates":"with the app"},
+      "platforms":["macOS","Linux","Windows"],
+      "command":"The compiled worker in the app's resources, run by the Python that ships beside it with -I and -B, and with -X utf8 on Windows. Source runs use a blasto-node command on PATH.",
+      "bundle":{"source":"vendor/worker, compiled from a Core commit","folder":"worker in the app's resources","python":"3.13","platforms":["macOS arm64","macOS x64","Linux x64","Windows x64"],"updates":"with the app"},
       "arguments":["worker","--control-plane","{core}","--node-id","{node_id}","--execute"],
+      "windowsArguments":["--supervised"],
       "calls":["GET /api/config","POST /api/nodes/register","POST /api/nodes/{node_id}/heartbeat","POST /api/nodes/{node_id}/claim","POST /api/nodes/secrets","POST /api/state/checkpoints","GET /api/state/checkpoints/{scope}/latest","POST /api/nodes/{node_id}/complete"],
       "token":"BLASTO_NODE_TOKEN in the environment, never in the arguments",
       "providers":"CORE_PROVIDERS",
       "log":".blasto-node/worker.log in the workspace",
       "start":"After an accepted heartbeat. A worker that ended starts again with the next one.",
-      "stop":"SIGINT, then SIGKILL after 15 seconds. A worker also stops when Desktop ends without warning. A network error leaves it running."
+      "stop":"SIGINT, then SIGKILL after 15 seconds. On Windows Desktop closes the stdin of the worker, which then ends within 15 seconds together with every process of its jobs. A worker also stops when Desktop ends without warning. A network error leaves it running."
     }
   },
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash","sharedAccounts","accountSwitcher","qrLogin","passwordAutofill","severalConnections","jobExecution"],

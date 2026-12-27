@@ -150,7 +150,6 @@
   "folderInUse": "Otra instalación de Vibe conectada usa esta carpeta. Elija una distinta.",
   "runJobs": "Ejecutar tareas en este equipo",
   "runJobsHint": "Blasto Node inicia un proceso de trabajo para esta instalación de Vibe con las herramientas donde usted ya inició sesión. La carpeta mantiene sus archivos separados, pero las tareas se ejecutan con su usuario.",
-  "jobsElsewhere": "Las tareas se ejecutan en macOS y Linux. En este equipo, el nodo informa su estado.",
   "workerMissing": "Conectado, pero sin ejecutar tareas. Instale Blasto Node de nuevo para recuperar su proceso de trabajo.",
   "workerStopped": "El proceso de trabajo se detuvo y volverá a iniciarse. Consulte .blasto-node/worker.log en su carpeta."
 }

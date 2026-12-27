@@ -24,7 +24,7 @@ const {PREFERENCES,resolveTheme,canvasColor} = require('./theme')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
-const {canRunJobs,worker} = require('./worker-process')
+const {worker} = require('./worker-process')
 const {folderOf,folderTaken,placeName,defaultFolder,overall} = require('./connections')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
 const coreFor = base => new CoreClient(normalizeBlastoUrl(base),stack.localRequest.bind(null,stackDir))
@@ -37,7 +37,7 @@ function executorFor(target,p,token) {
     target.status = 'error'
     target.push()
   }) : undefined
-  if (p.role === 'worker' && p.runJobs && canRunJobs) return worker(p,token,target.push)
+  if (p.role === 'worker' && p.runJobs) return worker(p,token,target.push)
 }
 function start(client,p,token,target=runtime) {
   return target.start(client,p,token,executorFor(target,p,token))
@@ -412,7 +412,7 @@ function state() {
   const signed = signedIn()
   const current = currentAccount()
   const connections = publicConnections()
-  return {connections,overall:connections.length ? overall(connections.map(({status})=>status)) : status,canRunJobs,
+  return {connections,overall:connections.length ? overall(connections.map(({status})=>status)) : status,
     problem:runtime.executor?.problem || '',folder:defaultFolder(app.getPath('home'),store.current.core,otherProfiles()),stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',

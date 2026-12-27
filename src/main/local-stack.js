@@ -24,9 +24,12 @@ function keys(env) {
   return Object.fromEntries(aiKeys.filter(k=>env[k] !== undefined).map(k=>[k,env[k]]))
 }
 
+// Where Windows and its programs are. Coding tools look for their shell and other tools there.
+const WINDOWS_ENV = /^(SYSTEMDRIVE|WINDIR|COMSPEC|PATHEXT|OS|USERNAME|ALLUSERSPROFILE|PROGRAMDATA|(COMMON)?PROGRAMFILES(\(X86\))?|(COMMON)?PROGRAMW6432|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|CLAUDE_CODE_GIT_BASH_PATH)$/i
+
 function systemEnv(env) {
   return Object.fromEntries(Object.entries(env).filter(([k])=>
-    /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
+    WINDOWS_ENV.test(k) || /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
 }
 
 function run(file,args,cwd,input='',env=process.env) {

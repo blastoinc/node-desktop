@@ -7,6 +7,7 @@ const path = require('node:path')
 const {fork} = require('node:child_process')
 const {setTimeout:wait} = require('node:timers/promises')
 const {SharedAccounts} = require('../src/main/shared-accounts')
+// The stand-in for the worker is a script that Windows cannot start. scripts/smoke-worker.js runs the real one there.
 const jobs = process.platform !== 'win32'
 const running = new Map()
 

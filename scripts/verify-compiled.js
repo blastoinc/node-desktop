@@ -51,16 +51,14 @@ function check(files,expected) {
   if (problems.length) throw Error(problems.join('\n'))
 }
 
-// macOS and Linux packages also carry the job worker with a Python of its own. Windows cannot run it.
+// Every package also carries the job worker with a Python of its own.
 function checkWorker(resources) {
   const dir = path.join(resources,'worker')
-  if (/[\\/]win(?:-\w+)?-unpacked[\\/]/.test(resources + path.sep)) {
-    if (fs.existsSync(dir)) throw Error('Unexpected worker')
-    return
-  }
+  const windows = /[\\/]win(?:-\w+)?-unpacked[\\/]/.test(resources + path.sep)
+  const lib = windows ? 'Lib/' : 'lib/python3.13/'
   const files = fs.existsSync(dir) ? [...readDir(dir,'worker/').keys()] : []
-  const needed = ['bin/python3.13','lib/python3.13/os.pyc','lib/python3.13/LICENSE.txt',
-    ...['cli.pyc','LICENSE'].map(name=>'lib/python3.13/site-packages/blasto_node/' + name)]
+  const needed = [...windows ? ['python.exe','python313.dll','LICENSE.txt'] : ['bin/python3.13',lib + 'LICENSE.txt'],
+    ...['os.pyc','site-packages/blasto_node/cli.pyc','site-packages/blasto_node/LICENSE'].map(name=>lib + name)]
   const problems = needed.filter(name=>!files.includes('worker/' + name)).map(name=>'Missing: worker/' + name)
   problems.push(...files.filter(name=>/\.(?:py|pyi|map)$/i.test(name)).map(name=>'Raw source: ' + name))
   if (problems.length) throw Error(problems.join('\n'))

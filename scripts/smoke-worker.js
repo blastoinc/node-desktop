@@ -10,10 +10,12 @@ const {worker} = require('../src/main/worker-process')
 const {bundledWorker} = require('../src/main/worker-command')
 const TOKEN = 'smoke-token'
 const NODE = 'smoke'
+const windows = process.platform === 'win32'
 
 function apps(dist) {
   const mac = [['mac-arm64','arm64'],['mac','x64']].map(([dir,arch])=>
     ({dir,arch,resources:path.resolve(dist,dir,'Blasto Node.app/Contents/Resources')}))
+  if (windows) return [{dir:'win-unpacked',arch:'x64',resources:path.resolve(dist,'win-unpacked/resources')}]
   return process.platform === 'darwin' ? mac : [{dir:'linux-unpacked',arch:'x64',resources:path.resolve(dist,'linux-unpacked/resources')}]
 }
 // Hands out one job and collects its result.
@@ -51,6 +53,25 @@ async function core() {
 function files(dir) {
   return fs.readdirSync(dir,{recursive:true}).sort().join('\n')
 }
+// npm installs coding tools on Windows as a batch file that starts Node.js. The worker must start the script behind it.
+const SHIM = `@ECHO off\r
+SETLOCAL\r
+SET dp0=%~dp0\r
+SET "_prog=node"\r
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\codex.js" %*\r
+`
+const SCRIPT = `let prompt = ''
+process.stdin.on('data',part=>prompt += part).on('end',()=>{
+  if (!prompt.includes('Create hello.txt')) process.exit(1)
+  require('node:fs').writeFileSync('hello.txt','hello')
+  console.log('Done')
+})
+`
+function installTool(bin) {
+  if (!windows) return fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\necho hello > hello.txt\necho Done\n',{mode:0o755})
+  fs.writeFileSync(path.join(bin,'codex.cmd'),SHIM)
+  fs.writeFileSync(path.join(bin,'codex.js'),SCRIPT)
+}
 async function check(resources) {
   const command = bundledWorker(resources)
   if (!command) throw Error('The app has no worker')
@@ -62,15 +83,18 @@ async function check(resources) {
   const bin = path.join(home,'bin')
   fs.mkdirSync(workspace)
   fs.mkdirSync(bin)
-  fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\necho hello > hello.txt\necho Done\n',{mode:0o755})
+  installTool(bin)
   const git = (...args)=>execFileSync('git',['-C',workspace,'-c','user.name=Smoke','-c','user.email=smoke@example.org',...args])
   git('init','--quiet')
   git('commit','--quiet','--allow-empty','-m','Start')
   const before = files(resources)
   const fake = await core()
   const problems = []
+  const env = windows ? {...process.env,USERPROFILE:home,APPDATA:path.join(home,'AppData'),PATH:bin + ';' + process.env.PATH}
+    : {HOME:home,PATH:bin + ':/usr/bin:/bin'}
+  if (windows) delete env.Path
   const executor = worker({core:fake.url,node_id:NODE,workspace,providers:['codex']},TOKEN,()=>problems.push(executor.problem),
-    {HOME:home,PATH:bin + ':/usr/bin:/bin'},resources)
+    env,resources)
   try {
     executor.start()
     const end = Date.now() + 90000
@@ -89,7 +113,6 @@ async function check(resources) {
   }
 }
 async function main(dist = 'dist') {
-  if (process.platform === 'win32') return
   for (const {dir,arch,resources} of apps(dist)) {
     // Apple silicon needs Rosetta for the Intel app.
     if (arch !== process.arch && spawnSync('arch',['-x86_64','/usr/bin/true']).status !== 0) {

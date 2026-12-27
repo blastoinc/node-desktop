@@ -18,7 +18,7 @@ For rollback, keep the previous release available, withdraw affected installers 
 
 ## The worker
 
-The macOS and Linux apps carry the `blasto-node` worker from Blasto Core and a Python of its own, so people install nothing else from Blasto to run jobs. Jobs still use Git and the coding tools on the computer.
+The macOS, Windows and Linux apps carry the `blasto-node` worker from Blasto Core and a Python of its own, so people install nothing else from Blasto to run jobs. Jobs still use Git and the coding tools on the computer.
 
 - `vendor/worker` holds the compiled worker, its Core commit and its SHA-256. Core is private, so builds use this copy and need no access to it.
 - `scripts/bundle-worker.js` downloads Python and three packages from pinned addresses, checks each SHA-256, adds the worker and leaves only compiled files in `build/worker`.
