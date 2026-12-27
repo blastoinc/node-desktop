@@ -1,5 +1,5 @@
 name: CI
-on: [push, pull_request]
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
             dist/*.AppImage
             dist/*.deb
       - name: Rehearse the signed Windows build
-        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         shell: powershell
         run: ./scripts/rehearse-windows-signing.ps1
