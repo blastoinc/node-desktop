@@ -20,36 +20,33 @@ For rollback, keep the previous release available, withdraw affected installers 
 
 This repository is private, so customers cannot download from its GitHub Releases. Keep those releases as the internal record of what was built, signed and approved. Never put a GitHub token in a public link or in the app.
 
-There is no public download location for Blasto Node yet. `downloads.blasto.dev` does not resolve and [blasto.dev/node](https://blasto.dev/node/) offers early access without installer links. The recommended path is a public Cloudflare R2 bucket linked from that page:
+Customers download from a public Cloudflare R2 bucket:
 
 | Part | Value |
 | --- | --- |
 | Bucket | `blasto-downloads`, used only for public files |
 | Address | `https://downloads.blasto.dev`, connected as the bucket's custom domain |
-| Files | `/node-desktop/v1.0.0/Blasto-Node-1.0.0-arm64.dmg` and so on |
-| Links | `https://blasto.dev/node/` and `https://blasto.dev/es/node/` |
+| Current version | `/node-desktop/latest/Blasto-Node-mac-arm64.dmg`, `Blasto-Node-mac-x64.dmg`, `Blasto-Node-windows-x64.exe`, `Blasto-Node-linux-x64.AppImage` and `Blasto-Node-linux-x64.deb` |
+| Every version | `/node-desktop/v1.0.0/Blasto-Node-1.0.0-arm64.dmg` and so on, with `SHA256SUMS` and the signatures |
+
+Blasto Vibe links to the names under `latest/` in **Settings > Machines > Add machine**. They stay the same for every version, so publishing a new version needs no Vibe release. Never rename them.
 
 ### Set up once
 
-1. In the Cloudflare account that hosts blasto.dev, create the bucket. Under **Settings > Custom Domains**, connect `downloads.blasto.dev`. Leave the `r2.dev` address disabled.
-2. Add download links for each platform to both language versions of the page in `blastoinc/website`. Show the Linux key fingerprint on the page itself, so customers can check the key against a second source.
+1. In the Cloudflare account that hosts blasto.dev, open the `blasto-downloads` bucket. Under **Settings > Custom Domains**, connect `downloads.blasto.dev`. Leave the `r2.dev` address disabled.
+2. Under **R2 > Overview > API Tokens > Manage**, create an account token with **Object Read & Write** for the `blasto-downloads` bucket only. Store its two values in this repository as the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
 ### Publish a version
 
-Do this only after the GitHub Release is approved. Upload the exact files from that release. Never rebuild or upload unsigned packages.
+Do this only after the GitHub Release is approved and published. Open **Actions > Publish download > Run workflow** on `main` and enter the version, such as `1.0.0`. The workflow:
 
-```sh
-version=1.0.0
-mkdir release && cd release
-gh release download "v$version" --repo blastoinc/node-desktop
-gpg --import blasto-release-key.asc
-gpg --verify SHA256SUMS.asc SHA256SUMS
-sha256sum -c SHA256SUMS
-for file in *.dmg *.zip *.exe *.AppImage *.deb *.asc SHA256SUMS blasto-release-key.asc; do
-  npx wrangler r2 object put "blasto-downloads/node-desktop/v$version/$file" --file "$file" --remote
-done
-```
+1. Downloads the files of that release. It refuses a draft.
+2. Checks the signature of `SHA256SUMS` against `LINUX_GPG_FINGERPRINT` and every file against `SHA256SUMS`.
+3. Uploads the version to its own folder. A published version is never replaced with other files. Release a new version instead.
+4. Points the names under `latest/` to this version and checks that the public address serves them.
 
-Download each public file again, compare it with `SHA256SUMS` and check its signature. Then update the links on blasto.dev. Never replace a file in a published version. Release a new version instead. To withdraw a version, first point the links to the previous one, then delete the affected files and purge them from the Cloudflare cache.
+To go back, run the workflow again with the earlier version. To withdraw a version, go back first, then delete its folder and purge it from the Cloudflare cache.
+
+Until [blasto.dev/node](https://blasto.dev/node/) links the downloads, it still says that installers are not public. When you add links there, use the names under `latest/` and show the Linux key fingerprint on the page, so customers can check the key against a second source.
 
 The app does not check for updates. The `latest*.yml` and `.blockmap` files stay in the internal release and are not uploaded.

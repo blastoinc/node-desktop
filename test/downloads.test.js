@@ -1,0 +1,103 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const {execFileSync} = require('node:child_process')
+const yaml = require('yaml')
+const {latest,publish,checkLinks} = require('../scripts/publish-downloads')
+const {signChecksums} = require('../scripts/sign-linux')
+
+const version = '1.2.3'
+const names = ['Blasto-Node-1.2.3-arm64.dmg','Blasto-Node-1.2.3-x64.dmg','Blasto-Node-1.2.3-x64.exe',
+  'Blasto-Node-1.2.3-x86_64.AppImage','Blasto-Node-1.2.3-amd64.deb']
+
+// A signed release like the one Desktop release saves, and a bucket kept in memory.
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'downloads-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const home = path.join(root,'home'), dir = path.join(root,'release')
+  fs.mkdirSync(home,{mode:0o700})
+  fs.mkdirSync(dir)
+  const gpg = (...args)=>execFileSync('gpg',['--homedir',home,'--batch','--pinentry-mode','loopback','--passphrase','secret',...args],
+    {encoding:'utf8',stdio:['ignore','pipe','ignore']})
+  gpg('--quick-gen-key','Blasto Node test','ed25519','sign','1d')
+  const env = {LINUX_GPG_PRIVATE_KEY:gpg('--armor','--export-secret-keys'),LINUX_GPG_PASSPHRASE:'secret',
+    LINUX_GPG_FINGERPRINT:gpg('--with-colons','--list-keys').match(/^fpr:+([0-9A-F]+):/m)[1]}
+  execFileSync('gpgconf',['--homedir',home,'--kill','all'])
+  for (const name of [...names,'latest-mac.yml','Blasto-Node-1.2.3-arm64.dmg.blockmap']) fs.writeFileSync(path.join(dir,name),name)
+  signChecksums(dir,env)
+  const objects = new Map(), uploads = []
+  const run = (action,...args) => {
+    const key = args[args.indexOf('--key') + 1]
+    if (action === 'get-object') {
+      if (!objects.has(key)) return {ok:false,problem:'An error occurred (NoSuchKey) when calling the GetObject operation'}
+      fs.writeFileSync(args.at(-1),objects.get(key).body)
+      return {ok:true}
+    }
+    uploads.push(key)
+    objects.set(key,{body:fs.readFileSync(args[args.indexOf('--body') + 1],'utf8'),cache:args[args.indexOf('--cache-control') + 1]})
+    return {ok:true}
+  }
+  return {dir,env,objects,uploads,run,key:env.LINUX_GPG_FINGERPRINT}
+}
+
+const linux = {skip:process.platform !== 'linux'}
+test('publishing uploads a version once and moves the names that Vibe links',linux,t=>{
+  const {dir,env,objects,uploads,run,key} = fixture(t)
+  publish(dir,version,key,run)
+  assert.equal(objects.get('node-desktop/latest/Blasto-Node-mac-arm64.dmg').body,names[0])
+  assert.equal(objects.get('node-desktop/latest/Blasto-Node-mac-arm64.dmg').cache,'no-cache')
+  assert.match(objects.get('node-desktop/v1.2.3/Blasto-Node-1.2.3-arm64.dmg').cache,/immutable/)
+  assert.equal([...objects.keys()].some(name=>/\.(yml|blockmap)$/.test(name)),false)
+  // The checksums mark a complete version, and the current links change only after it.
+  assert.equal(uploads.indexOf('node-desktop/v1.2.3/SHA256SUMS'),uploads.length - 6)
+
+  uploads.length = 0
+  publish(dir,version,key,run)
+  assert.deepEqual(uploads,Object.keys(latest(version)).map(name=>'node-desktop/latest/' + name))
+
+  uploads.length = 0
+  fs.writeFileSync(path.join(dir,names[0]),'rebuilt')
+  assert.throws(()=>publish(dir,version,key,run),/Checksum differs/)
+  signChecksums(dir,env)
+  assert.throws(()=>publish(dir,version,key,run),/already published with other files/)
+  assert.deepEqual(uploads,[])
+})
+
+test('publishing stops on a wrong key, a missing package or a storage problem',linux,t=>{
+  const {dir,env,uploads,run,key} = fixture(t)
+  assert.throws(()=>publish(dir,version,'A'.repeat(40),run),/Unexpected signing key/)
+  assert.throws(()=>publish(dir,version,'',run),/LINUX_GPG_FINGERPRINT/)
+  assert.throws(()=>publish(dir,'../1.2.3',key,run),/Enter a version/)
+  assert.throws(()=>publish(dir,version,key,()=>({ok:false,problem:'(AccessDenied)'})),/AccessDenied/)
+  fs.rmSync(path.join(dir,names[4]))
+  signChecksums(dir,env)
+  assert.throws(()=>publish(dir,version,key,run),/has no Blasto-Node-1\.2\.3-amd64\.deb/)
+  assert.deepEqual(uploads,[])
+})
+
+test('the public links must serve the published files',async t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'links-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  for (const name of names) fs.writeFileSync(path.join(dir,name),name)
+  const asked = []
+  const answer = (url,extra = 0) => {
+    asked.push(url)
+    const source = latest(version)[path.posix.basename(url)]
+    return new Response(null,{headers:{'content-length':String(source.length + extra)}})
+  }
+  await checkLinks(dir,version,async url=>answer(url))
+  assert.equal(asked[0],'https://downloads.blasto.dev/node-desktop/latest/Blasto-Node-mac-arm64.dmg')
+  assert.equal(asked.length,5)
+  await assert.rejects(checkLinks(dir,version,async url=>answer(url,1)),/does not serve/)
+  await assert.rejects(checkLinks(dir,version,async()=>{ throw Error('ENOTFOUND') }),/custom domain/)
+})
+
+test('the linked names match the spec and only a started workflow publishes',()=>{
+  const {downloads} = JSON.parse(fs.readFileSync('spec/service.blastospec','utf8')).distribution
+  assert.deepEqual(downloads.latest,Object.keys(latest(version)).map(name=>'latest/' + name))
+  const {on,permissions} = yaml.parse(fs.readFileSync('.github/workflows/publish-download.yml','utf8'))
+  assert.deepEqual(Object.keys(on),['workflow_dispatch'])
+  assert.deepEqual(permissions,{contents:'read'})
+})
