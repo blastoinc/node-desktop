@@ -23,7 +23,7 @@ Desktop uses the local service definitions from Blasto Core #39.
 * Install Docker with Compose v2 on the same machine. Use a trusted local Docker daemon and a trusted PATH. Sign in to Docker Hub beforehand or supply DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to Desktop. Login uses standard input and Docker's credential store.
 * Supply BLASTO_LICENSE_KEY and the trusted issuer’s LICENSE_ED25519_PUBLIC_KEY to Core. Core verifies the Ed25519 license and enforces billing. Never supply a signing key.
 * Reserve port 8765 for Core and 8081 through 8085 for Admin, Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT.
-* Install the blasto executable on PATH for host mode. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
+* Install the `blasto-node` command on PATH for host mode. The `blasto` compiler is a separate program and has no worker. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
 
 ## Local credentials
 

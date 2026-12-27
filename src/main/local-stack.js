@@ -36,7 +36,7 @@ function run(file,args,cwd,input='',env=process.env) {
 const compose = ['compose','-p','blasto-local','-f','compose.json']
 const workerCommand = port=>['worker','--control-plane','http://127.0.0.1:'+port,'--node-id','local','--execute']
 
-const hostCommand = port=>['blasto',...workerCommand(port)]
+const hostCommand = port=>['blasto-node',...workerCommand(port)]
 
 // Older Core images and host CLIs need the same token as the current worker.
 const nodeTokens = token=>({BLASTO_NODE_TOKEN:token,FOREMAN_NODE_TOKEN:token})
