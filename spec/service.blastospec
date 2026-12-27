@@ -60,6 +60,7 @@
     }
   },
   "desktopCapabilities":["tray","loginService","profiles","backendDiscovery","heartbeat","telemetry","frozenDocs","helpAssistant","themePreference","machineHash","sharedAccounts","accountSwitcher","qrLogin","passwordAutofill","severalConnections","jobExecution"],
+  "guides":{"files":"src/shared/docs/{language}.js","localStack":"Describe only the parts that the app sets up: Core, Command Center and the worker."},
   "markdown":{"surfaces":["docs","help"],"escapeHtml":true,"features":["headings","emphasis","strikethrough","lists","blockquotes","inlineCode","fencedCode","tables","links"],"links":["http","https","mailto"],"open":"main process"},
   "setupDefaults":{
     "signIn":"browser",
