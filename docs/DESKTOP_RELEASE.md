@@ -59,10 +59,10 @@ Do this only after the GitHub Release is approved and published. Open **Actions 
 1. Downloads the files of that release. It refuses a draft.
 2. Checks the signature of `SHA256SUMS` against `LINUX_GPG_FINGERPRINT` and every file against `SHA256SUMS`.
 3. Uploads the version to its own folder. A published version is never replaced with other files. Release a new version instead.
-4. Points the names under `latest/` to this version and checks that the public address serves them.
+4. Points the names under `latest/` to this version, puts `SHA256SUMS` and its signature next to them, and checks that the public address serves them.
 
 To go back, run the workflow again with the earlier version. To withdraw a version, go back first, then delete its folder and purge it from the Cloudflare cache.
 
-Until [blasto.dev/node](https://blasto.dev/node/) links the downloads, it still says that installers are not public. When you add links there, use the names under `latest/` and show the Linux key fingerprint on the page, so customers can check the key against a second source.
+A download is saved under the name of its version, so it matches `SHA256SUMS`. After publishing the first version, list Node as released in `blastoinc/website` ([blasto.dev/download](https://blasto.dev/download/)). That page shows the Linux key fingerprint as a second source.
 
 The app does not check for updates. The `latest*.yml` and `.blockmap` files stay in the internal release and are not uploaded.

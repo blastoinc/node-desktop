@@ -36,7 +36,7 @@ function fixture(t) {
       return {ok:true}
     }
     uploads.push(key)
-    objects.set(key,{body:fs.readFileSync(args[args.indexOf('--body') + 1],'utf8'),cache:args[args.indexOf('--cache-control') + 1]})
+    objects.set(key,{body:fs.readFileSync(args[args.indexOf('--body') + 1],'utf8'),cache:args[args.indexOf('--cache-control') + 1],args})
     return {ok:true}
   }
   return {dir,env,objects,uploads,run,key:env.LINUX_GPG_FINGERPRINT}
@@ -48,14 +48,15 @@ test('publishing uploads a version once and moves the names that Vibe links',lin
   publish(dir,version,key,run)
   assert.equal(objects.get('node-desktop/latest/Blasto-Node-mac-arm64.dmg').body,names[0])
   assert.equal(objects.get('node-desktop/latest/Blasto-Node-mac-arm64.dmg').cache,'no-cache')
+  assert.ok(objects.get('node-desktop/latest/Blasto-Node-mac-arm64.dmg').args.includes(`attachment; filename="${names[0]}"`))
   assert.match(objects.get('node-desktop/v1.2.3/Blasto-Node-1.2.3-arm64.dmg').cache,/immutable/)
   assert.equal([...objects.keys()].some(name=>/\.(yml|blockmap)$/.test(name)),false)
   // The checksums mark a complete version, and the current links change only after it.
-  assert.equal(uploads.indexOf('node-desktop/v1.2.3/SHA256SUMS'),uploads.length - 6)
+  assert.equal(uploads.indexOf('node-desktop/v1.2.3/SHA256SUMS'),uploads.length - 8)
 
   uploads.length = 0
   publish(dir,version,key,run)
-  assert.deepEqual(uploads,Object.keys(latest(version)).map(name=>'node-desktop/latest/' + name))
+  assert.deepEqual(uploads,[...Object.keys(latest(version)),'SHA256SUMS','SHA256SUMS.asc'].map(name=>'node-desktop/latest/' + name))
 
   uploads.length = 0
   fs.writeFileSync(path.join(dir,names[0]),'rebuilt')
@@ -80,16 +81,16 @@ test('publishing stops on a wrong key, a missing package or a storage problem',l
 test('the public links must serve the published files',async t=>{
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'links-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
-  for (const name of names) fs.writeFileSync(path.join(dir,name),name)
+  for (const name of [...names,'SHA256SUMS','SHA256SUMS.asc']) fs.writeFileSync(path.join(dir,name),name)
   const asked = []
   const answer = (url,extra = 0) => {
     asked.push(url)
-    const source = latest(version)[path.posix.basename(url)]
+    const name = path.posix.basename(url), source = latest(version)[name] || name
     return new Response(null,{headers:{'content-length':String(source.length + extra)}})
   }
   await checkLinks(dir,version,async url=>answer(url))
   assert.equal(asked[0],'https://downloads.blasto.dev/node-desktop/latest/Blasto-Node-mac-arm64.dmg')
-  assert.equal(asked.length,5)
+  assert.equal(asked.length,7)
   await assert.rejects(checkLinks(dir,version,async url=>answer(url,1)),/does not serve/)
   await assert.rejects(checkLinks(dir,version,async()=>{ throw Error('ENOTFOUND') }),/custom domain/)
 })

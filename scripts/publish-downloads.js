@@ -26,13 +26,14 @@ function aws(...args) {
   if (error) throw error
   return {ok:status === 0,problem:stderr}
 }
-function put(run,key,file,cache) {
+function put(run,key,file,cache,...options) {
   const {ok,problem} = run('put-object','--key',key,'--body',file,'--cache-control',cache,
-    '--content-type','application/octet-stream')
+    '--content-type','application/octet-stream',...options)
   if (!ok) throw Error('Could not upload ' + key + '\n' + problem)
   console.log('Uploaded ' + key)
 }
 // The checksums are the last file of a version, so finding them means that the version is complete.
+const checksums = ['SHA256SUMS','SHA256SUMS.asc']
 function published(run,key) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'published-'))
   const file = path.join(dir,'SHA256SUMS')
@@ -70,15 +71,17 @@ function publish(dir,version,fingerprint,run = aws) {
   else if (existing !== fs.readFileSync(path.join(dir,'SHA256SUMS'),'utf8'))
     throw Error(`Version ${version} is already published with other files. Release a new version instead.`)
   for (const [name,source] of Object.entries(latest(version)))
-    put(run,`${folder}/latest/${name}`,path.join(dir,source),'no-cache')
+    // A download keeps the name of its version, which is the name in the checksums.
+    put(run,`${folder}/latest/${name}`,path.join(dir,source),'no-cache','--content-disposition',`attachment; filename="${source}"`)
+  for (const name of checksums) put(run,`${folder}/latest/${name}`,path.join(dir,name),'no-cache')
 }
 
 // Asks the public address for each file, as a customer's browser would.
 async function checkLinks(dir,version,request = fetch) {
-  for (const [name,source] of Object.entries(latest(version))) {
+  for (const [name,source] of [...Object.entries(latest(version)),...checksums.map(name=>[name,name])]) {
     const url = `${site}/${folder}/latest/${name}`
     let answer
-    try { answer = await request(url,{method:'HEAD',redirect:'error'}) }
+    try { answer = await request(url,{method:'HEAD',redirect:'error',headers:{'accept-encoding':'identity'}}) }
     catch { throw Error(`${site} does not answer. Connect it to the ${bucket} bucket as a custom domain.`) }
     const size = Number(answer.headers.get('content-length'))
     if (!answer.ok || size !== fs.statSync(path.join(dir,source)).size) throw Error(`${url} does not serve ${source}`)
