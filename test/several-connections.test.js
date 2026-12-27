@@ -72,7 +72,7 @@ async function desktop(home,args=[],env={}) {
     signIn:({url,email})=>call('signInPassword',{core:url,username:email,password:'secret'}),
     exited:()=>new Promise(resolve=>child.once('exit',resolve))}
 }
-// Stands in for the separately installed worker. It writes down how it was started and when it was asked to stop.
+// Stands in for the worker. It writes down how it was started and when it was asked to stop.
 function installWorker(home) {
   fs.mkdirSync(path.join(home,'bin'))
   fs.writeFileSync(path.join(home,'bin/blasto-node'),`#!/bin/sh

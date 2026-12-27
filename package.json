@@ -8,7 +8,7 @@
   "scripts":{
     "start":"electron .", "icons":"node scripts/generate-icons.js",
     "lint:syntax":"node scripts/check-syntax.js", "test":"node --test test/*.test.js",
-    "build":"node scripts/bundle-app.js && electron-builder --publish never",
+    "build":"node scripts/bundle-app.js && node scripts/bundle-worker.js && electron-builder --publish never",
     "build:signed":"node scripts/build-signed.js"
   },
   "dependencies":{"electron-updater":"^6.6.2"},

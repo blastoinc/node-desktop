@@ -3,6 +3,7 @@ const path = require('node:path')
 const {homedir} = require('node:os')
 const {spawn} = require('node:child_process')
 const {keys,nodeTokens,systemEnv} = require('./local-stack')
+const {bundledWorker,certificates,findWorker} = require('./worker-command')
 
 // The worker needs file locks that Windows does not have.
 const canRunJobs = process.platform !== 'win32'
@@ -17,16 +18,6 @@ const SUPERVISOR = '(cat <&3 >/dev/null; kill -INT $$; n=0; while [ $n -lt 15 ] 
 function workerPath(env = process.env,home = homedir()) {
   const usual = [path.join(home,'.local/bin'),'/opt/homebrew/bin','/usr/local/bin',path.join(home,'.bun/bin'),path.join(home,'.npm-global/bin')]
   return [...new Set([...(env.PATH || '/usr/bin:/bin').split(':'),...usual])].filter(path.isAbsolute).join(':')
-}
-// The Blasto compiler is named blasto and has no worker, so only the full name counts.
-function findWorker(searchPath) {
-  for (const dir of searchPath.split(':')) {
-    const file = path.join(dir,'blasto-node')
-    try {
-      fs.accessSync(file,fs.constants.X_OK)
-      if (fs.statSync(file).isFile()) return file
-    } catch {}
-  }
 }
 function workerEnv(p,token,env = process.env,home = homedir()) {
   return {
@@ -47,7 +38,7 @@ const occupied = new Set()
  * Runs the jobs of one connection in a worker of its own. The worker renews its own leases, so a failed heartbeat of
  * this app does not stop it. Each accepted heartbeat calls start, which brings back a worker that ended.
  */
-function worker(p,token,changed,env = process.env) {
+function worker(p,token,changed,env = process.env,resources = process.resourcesPath) {
   let child
   const executor = {standalone:true,problem:null,start,stop}
   function report(problem) {
@@ -63,16 +54,17 @@ function worker(p,token,changed,env = process.env) {
   function start() {
     if (child) return report(null)
     if (occupied.has(p.workspace)) return
-    const full = workerEnv(p,token,env)
-    const file = findWorker(full.PATH)
-    if (!file) return report('workerMissing')
+    const full = {...certificates(),...workerEnv(p,token,env)}
+    // Source runs have no worker of their own and use a blasto-node command.
+    const command = bundledWorker(resources) || [findWorker(full.PATH)]
+    if (!command[0]) return report('workerMissing')
     let log
     try {
       const dir = path.join(p.workspace,'.blasto-node')
       fs.mkdirSync(dir,{recursive:true,mode:0o700})
       log = fs.openSync(path.join(dir,'worker.log'),'w',0o600)
     } catch { return report('workerStopped') }
-    const proc = child = spawn('/bin/sh',['-c',SUPERVISOR,'blasto-node',file,...workerArgs(p)],
+    const proc = child = spawn('/bin/sh',['-c',SUPERVISOR,'blasto-node',...command,...workerArgs(p)],
       {cwd:p.workspace,detached:true,env:full,stdio:['ignore',log,log,'pipe']})
     occupied.add(p.workspace)
     fs.closeSync(log)
@@ -93,4 +85,4 @@ function worker(p,token,changed,env = process.env) {
   }
   return executor
 }
-module.exports = {canRunJobs,worker,workerArgs,workerEnv,workerPath,findWorker,SUPERVISOR}
+module.exports = {canRunJobs,worker,workerArgs,workerEnv,workerPath,SUPERVISOR}

@@ -16,6 +16,22 @@ The workflow always signs and verifies every package. It fails if any signing se
 
 For rollback, keep the previous release available, withdraw affected installers and reinstall the previous package. Disable the login service before changing the executable path.
 
+## The worker
+
+The macOS and Linux apps carry the `blasto-node` worker from Blasto Core and a Python of its own, so people install nothing else from Blasto to run jobs. Jobs still use Git and the coding tools on the computer.
+
+- `vendor/worker` holds the compiled worker, its Core commit and its SHA-256. Core is private, so builds use this copy and need no access to it.
+- `scripts/bundle-worker.js` downloads Python and three packages from pinned addresses, checks each SHA-256, adds the worker and leaves only compiled files in `build/worker`.
+- CI and signed builds run one job with the worker inside the packaged app.
+
+To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. The worker updates only with the app.
+
+```sh
+python3.13 scripts/vendor-worker.py ../core
+```
+
+Intel Macs use cryptography 48.0.1, the last release built for them. Its known problems are in X.509 path checks and PKCS#7 decryption. The worker uses neither, and a test fails if that changes.
+
 ## Public downloads
 
 This repository is private, so customers cannot download from its GitHub Releases. Keep those releases as the internal record of what was built, signed and approved. Never put a GitHub token in a public link or in the app.

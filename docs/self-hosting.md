@@ -16,7 +16,7 @@ HTTP is limited to localhost and loopback addresses for Core. The separate infer
 
 When Core runs on localhost, it stores files in its own local folder. You do not need a File Server Node for that default path. Choose File Server Node in Setup only when you want a split-out storage machine with its own folder. Register more than one File Server Node when Core should spread file work across those disks.
 
-On macOS and Linux, a compute node can run jobs for this Core. Install the `blasto-node` command, then select Run jobs on this computer in Setup or Settings. Desktop starts it with --control-plane, --node-id and --execute, and passes the node token only through the environment. The worker stops when you pause or remove the connection, when Core refuses the token, or when Desktop quits. A short network problem does not stop it, because it renews its own leases. To serve several Cores from one computer, choose Connect another Vibe on the dashboard. Each connection needs its own folder.
+On macOS and Linux, a compute node can run jobs for this Core. Select Run jobs on this computer in Setup or Settings. Desktop starts its built-in worker with --control-plane, --node-id and --execute, and passes the node token only through the environment. The worker stops when you pause or remove the connection, when Core refuses the token, or when Desktop quits. A short network problem does not stop it, because it renews its own leases. To serve several Cores from one computer, choose Connect another Vibe on the dashboard. Each connection needs its own folder.
 
 ## Local deployment prerequisites
 
@@ -25,7 +25,7 @@ Desktop uses the local service definitions from Blasto Core #39.
 * Install Docker with Compose v2 on the same machine. Use a trusted local Docker daemon and a trusted PATH. Sign in to Docker Hub beforehand or supply DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to Desktop. Login uses standard input and Docker's credential store.
 * Supply BLASTO_LICENSE_KEY and the trusted issuer’s LICENSE_ED25519_PUBLIC_KEY to Core. Core verifies the Ed25519 license and enforces billing. Never supply a signing key.
 * Reserve port 8765 for Core and 8081 through 8085 for Admin, Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT.
-* Install the `blasto-node` command on PATH for host mode. The `blasto` compiler is a separate program and has no worker. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
+* Host mode uses the worker that comes with the app. When you start Desktop from source, install the `blasto-node` command on PATH instead. The `blasto` compiler is a separate program and has no worker. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
 
 ## Local credentials
 

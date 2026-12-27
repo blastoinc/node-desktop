@@ -17,6 +17,8 @@ const packaged = {
   ...Object.fromEntries(Object.entries(app).map(([name,text])=>['dist-app/' + name,text])),
   'assets/icon-256.png':'png',LICENSE:'license','package.json':'{"main":"dist-app/main.js"}'
 }
+const worker = resources=>Object.fromEntries(['bin/python3.13','lib/python3.13/os.pyc','lib/python3.13/LICENSE.txt',
+  'lib/python3.13/site-packages/blasto_node/cli.pyc','lib/python3.13/site-packages/blasto_node/LICENSE'].map(name=>[resources + '/worker/' + name,'']))
 function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'compiled-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
@@ -65,7 +67,7 @@ test('compiled folder rejects source, maps, missing files and external packages'
 test('every packaged archive contains only compiled output',t=>{
   const dir = temp(t)
   assert.throws(()=>verify('--asar',dir),/No app\.asar/)
-  write(dir,{'mac/app.asar':asar(packaged),'mac-arm64/app.asar':asar(packaged)})
+  write(dir,{'mac/app.asar':asar(packaged),'mac-arm64/app.asar':asar(packaged),...worker('mac'),...worker('mac-arm64')})
   assert.equal(verify('--asar',dir).length,2)
   for (const name of ['src/main/index.js','test/a.js','spec/service.blastospec','scripts/a.js','a.py','a.ts'])
     assert.throws(()=>{
@@ -76,6 +78,19 @@ test('every packaged archive contains only compiled output',t=>{
   assert.throws(()=>verify('--asar',dir),/Unexpected file/)
   write(dir,{'mac/app.asar':asar({...packaged,'package.json':'{"main":"src/main/index.js"}'})})
   assert.throws(()=>verify('--asar',path.join(dir,'mac/app.asar')),/does not start/)
+})
+
+test('macOS and Linux packages carry the compiled worker and Windows packages do not',t=>{
+  const dir = temp(t)
+  write(dir,{'linux-unpacked/resources/app.asar':asar(packaged),'win-unpacked/resources/app.asar':asar(packaged)})
+  assert.throws(()=>verify('--asar',path.join(dir,'linux-unpacked')),/Missing: worker\/bin\/python3\.13/)
+  assert.equal(verify('--asar',path.join(dir,'win-unpacked')).length,1)
+  write(dir,worker('linux-unpacked/resources'))
+  assert.equal(verify('--asar',dir).length,2)
+  write(dir,{'linux-unpacked/resources/worker/lib/python3.13/site-packages/blasto_node/cli.py':''})
+  assert.throws(()=>verify('--asar',dir),/Raw source: worker\/.*cli\.py/)
+  write(dir,worker('win-unpacked/resources'))
+  assert.throws(()=>verify('--asar',path.join(dir,'win-unpacked')),/Unexpected worker/)
 })
 
 test('packaging uses the bundle while development uses source',()=>{
@@ -89,9 +104,9 @@ test('packaging uses the bundle while development uses source',()=>{
   assert.equal(signed.extraMetadata,undefined)
   const {main,scripts} = require('../package.json')
   assert.equal(main,'src/main/index.js')
-  assert.match(scripts.build,/node scripts\/bundle-app\.js && electron-builder/)
+  assert.match(scripts.build,/node scripts\/bundle-app\.js && node scripts\/bundle-worker\.js && electron-builder/)
   assert.equal(scripts['build:signed'],'node scripts/build-signed.js')
-  assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/bundle-app\.js/)
+  assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/bundle-app\.js[^]*bundle-worker\.js/)
   assert.match(fs.readFileSync('scripts/build-signed.js','utf8'),/electron-builder/)
   for (const file of [paths.page,paths.preload,paths.asset('tray-icon.png'),paths.asset('icon-256.png')]) assert.ok(fs.existsSync(file),file)
   for (const workflow of ['ci','release']) {
