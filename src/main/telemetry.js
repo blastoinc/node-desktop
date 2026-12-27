@@ -15,6 +15,21 @@ async function gpu() {
     return stdout.trim()
   } catch { return null }
 }
+// os.freemem() on macOS leaves out inactive pages, which hold cache the system reclaims on demand.
+// Core stops sending jobs at 95% memory use, so count those pages as available.
+function reclaimable(text) {
+  const size = Number(text.match(/page size of (\d+) bytes/)?.[1])
+  const pages = ['free','inactive','speculative'].map(name => Number(text.match(new RegExp(`^Pages ${name}:\\s+(\\d+)`,'m'))?.[1]))
+  const bytes = size * pages.reduce((a,b)=>a+b,0)
+  return Number.isFinite(bytes) ? bytes : null
+}
+async function availableMemory(total) {
+  if (process.platform !== 'darwin') return os.freemem()
+  try {
+    const {stdout} = await exec('/usr/bin/vm_stat',{timeout:2000,env:{LC_ALL:'C'}})
+    return Math.min(total,reclaimable(stdout) ?? os.freemem())
+  } catch { return os.freemem() }
+}
 async function collect(workspace) {
   const disk = await statfs(workspace || os.homedir())
   const free = disk.bavail * disk.bsize
@@ -22,7 +37,7 @@ async function collect(workspace) {
   const [idle,sum] = times()
   const cpu = Math.round(100*(1-(idle-previous[0])/Math.max(1,sum-previous[1])))
   previous = [idle,sum]
-  const mem = os.totalmem(), available = os.freemem()
+  const mem = os.totalmem(), available = await availableMemory(mem)
   const telemetry = {disk_total_bytes:total,disk_free_bytes:free,disk_used_bytes:total-free,
     disk_free_pct:total ? 100*free/total : 0,mem_total_bytes:mem,mem_free_bytes:available,
     cpu_count:os.cpus().length,uptime_seconds:os.uptime(),load_avg:os.loadavg(),collected_at:new Date().toISOString()}
@@ -31,4 +46,4 @@ async function collect(workspace) {
     disk_free_pct:telemetry.disk_free_pct,ram_pressure_pct:100*(1-available/mem),
     gpu:await gpu(),active_jobs:0,models:[],active_requests:0,platform:process.platform,arch:process.arch,app_version:version}
 }
-module.exports = {collect}
+module.exports = {collect,reclaimable}
