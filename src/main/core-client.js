@@ -15,12 +15,12 @@ function normalizeBlastoUrl(input) {
   return normalizeUrl(withProtocol)
 }
 
-function cookieFrom(res) {
+function cookieFrom(res, name = 'blasto_core') {
   const raw = typeof res.headers?.getSetCookie === 'function' ? res.headers.getSetCookie()
     : [res.headers?.get?.('set-cookie') || res.headers?.['set-cookie']].flat().filter(Boolean)
   for (const line of raw) {
     const part = String(line).split(';')[0]
-    if (/^blasto_core=/.test(part)) return part
+    if (part.startsWith(name + '=')) return part
   }
   return ''
 }
@@ -147,7 +147,8 @@ class CoreClient {
     if (!res.ok) throw Error(String(res.status))
     const cookie = cookieFrom(res)
     if (!cookie) throw Error('token')
-    return 'cookie:' + cookie
+    // Core also sends the browser's second factor, where it passed one. Without it an MFA policy refuses this app.
+    return 'cookie:' + [cookie, cookieFrom(res, 'blasto_core_mfa')].filter(Boolean).join('; ')
   }
   // Resolves with false when Core does not confirm that the session ended.
   async endSession(token) {

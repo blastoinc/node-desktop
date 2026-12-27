@@ -140,6 +140,9 @@ test('exchanges a browser sign-in code for a Core session', async () => {
     return Response.json({token_type:'session'}, {headers:{'set-cookie':'blasto_core=abc; HttpOnly'}})
   })
   assert.equal(await c.exchangeCode('one','two'), 'cookie:blasto_core=abc')
+  const second = new CoreClient('https://core.example.org', async () => Response.json({token_type:'session'},
+    {headers:[['set-cookie','blasto_core=abc; HttpOnly'],['set-cookie','blasto_core_mfa=def; HttpOnly']]}))
+  assert.equal(await second.exchangeCode('one','two'), 'cookie:blasto_core=abc; blasto_core_mfa=def')
   const refused = new CoreClient('https://core.example.org', async () => Response.json({error:'invalid_grant'}, {status:400}))
   await assert.rejects(refused.exchangeCode('one','two'), /400/)
 })
