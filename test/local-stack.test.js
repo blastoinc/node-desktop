@@ -104,7 +104,7 @@ test('local workers share the Core command and token',()=>{
   assert.equal(worker.environment.FOREMAN_NODE_TOKEN,worker.environment.BLASTO_NODE_TOKEN)
   for (const k of ['BLASTO_NODE_TOKEN','FIREWORKS_API_KEY','AWS_BEARER_TOKEN_BEDROCK','OPENAI_API_KEY'])
     assert.equal(worker.environment[k],'${'+k+':-}')
-  assert.deepEqual(hostCommand(9876),['blasto','worker','--control-plane','http://127.0.0.1:9876','--node-id','local','--execute'])
+  assert.deepEqual(hostCommand(9876),['blasto-node','worker','--control-plane','http://127.0.0.1:9876','--node-id','local','--execute'])
 })
 
 test('a successful heartbeat starts execution without a grant',async t=>{
