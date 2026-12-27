@@ -582,7 +582,7 @@ async function execute(action,value) {
     case 'browser':
       if (token) throw Error('disconnectFirst')
       stopQr()
-      await shell.openExternal(auth.begin(validate(value)))
+      await shell.openExternal(auth.begin(validate(value),addingAccount))
       return
     case 'signInCore': {
       try {
@@ -592,7 +592,7 @@ async function execute(action,value) {
         await coreFor(core).discover()
         loginError = false
         stopQr()
-        await shell.openExternal(auth.begin({...store.current,core}))
+        await shell.openExternal(auth.begin({...store.current,core},addingAccount))
         publish()
         return
       } catch (err) {
@@ -713,9 +713,10 @@ async function execute(action,value) {
     case 'callback': {
       try {
         const {core} = value.profile
-        const changed = await rememberAccount(core,value.token)
+        const token = await coreFor(core).exchangeCode(value.code,value.verifier)
+        const changed = await rememberAccount(core,token)
         // What the person entered belongs to the connection that was on screen then.
-        return await registerAccount(changed ? {...store.current,core} : signedInProfile(value.profile,store.current),value.token)
+        return await registerAccount(changed ? {...store.current,core} : signedInProfile(value.profile,store.current),token)
       } catch (err) {
         loginError = true
         publish()
@@ -881,6 +882,8 @@ function receive(link) {
   // An approval of a QR code that is still open must not switch accounts again.
   stopQr()
   open()
+  // Core sends an error instead of a code when this person may not use it.
+  if (result.error) { loginError = true; publish(undefined,'failed'); return }
   command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
 async function ready() {

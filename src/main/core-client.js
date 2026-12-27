@@ -136,6 +136,19 @@ class CoreClient {
     if (cookie) return 'cookie:' + cookie
     throw Error('token')
   }
+  // Core answers Blasto Node's code with a session cookie, because an app token cannot register a node.
+  async exchangeCode(code,verifier) {
+    const res = await this.request(this.base + '/token', {
+      method:'POST', headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({grant_type:'authorization_code',client_id:'node-desktop',code,code_verifier:verifier,
+        redirect_uri:'blasto-node://auth/callback'}).toString(),
+      redirect:'error', signal:AbortSignal.timeout(12000)
+    })
+    if (!res.ok) throw Error(String(res.status))
+    const cookie = cookieFrom(res)
+    if (!cookie) throw Error('token')
+    return 'cookie:' + cookie
+  }
   // Resolves with false when Core does not confirm that the session ended.
   async endSession(token) {
     const cookie = token.startsWith('cookie:')

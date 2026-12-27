@@ -132,6 +132,17 @@ test('password login keeps a session cookie when Core returns no token', async (
   })
   assert.equal((await me.me('cookie:blasto_core=abc')).login, 'chris')
 })
+test('exchanges a browser sign-in code for a Core session', async () => {
+  const c = new CoreClient('https://core.example.org', async (url, {body}) => {
+    assert.equal(url, 'https://core.example.org/token')
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(body)), {grant_type:'authorization_code',
+      client_id:'node-desktop', code:'one', code_verifier:'two', redirect_uri:'blasto-node://auth/callback'})
+    return Response.json({token_type:'session'}, {headers:{'set-cookie':'blasto_core=abc; HttpOnly'}})
+  })
+  assert.equal(await c.exchangeCode('one','two'), 'cookie:blasto_core=abc')
+  const refused = new CoreClient('https://core.example.org', async () => Response.json({error:'invalid_grant'}, {status:400}))
+  await assert.rejects(refused.exchangeCode('one','two'), /400/)
+})
 test('maps claimed machine and daily free limit errors', async () => {
   const claimed = new CoreClient('https://example.org', async () =>
     Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))
