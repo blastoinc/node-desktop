@@ -91,6 +91,7 @@ function signChecksums(dir, env = process.env) {
 }
 
 exports.publicKeyName = publicKeyName
+exports.verifyFiles = verifyFiles
 exports.signPackages = signPackages
 exports.signChecksums = signChecksums
 exports.writeChecksums = writeChecksums
