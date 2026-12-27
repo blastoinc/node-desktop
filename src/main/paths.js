@@ -7,5 +7,6 @@ module.exports = {
   preload:path.join(base,'preload/index.js'),
   asset:name=>path.join(base,'../assets',name),
   // Installed apps keep the job worker beside the archive.
-  workerPython:(resources = process.resourcesPath)=>resources && path.join(resources,'worker/bin/python3.13')
+  workerPython:(resources = process.resourcesPath)=>resources &&
+    path.join(resources,process.platform === 'win32' ? 'worker/python.exe' : 'worker/bin/python3.13')
 }

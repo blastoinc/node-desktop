@@ -80,17 +80,18 @@ test('every packaged archive contains only compiled output',t=>{
   assert.throws(()=>verify('--asar',path.join(dir,'mac/app.asar')),/does not start/)
 })
 
-test('macOS and Linux packages carry the compiled worker and Windows packages do not',t=>{
+test('every package carries the compiled worker',t=>{
   const dir = temp(t)
   write(dir,{'linux-unpacked/resources/app.asar':asar(packaged),'win-unpacked/resources/app.asar':asar(packaged)})
   assert.throws(()=>verify('--asar',path.join(dir,'linux-unpacked')),/Missing: worker\/bin\/python3\.13/)
-  assert.equal(verify('--asar',path.join(dir,'win-unpacked')).length,1)
-  write(dir,worker('linux-unpacked/resources'))
+  assert.throws(()=>verify('--asar',path.join(dir,'win-unpacked')),/Missing: worker\/python\.exe/)
+  write(dir,{...worker('linux-unpacked/resources'),...Object.fromEntries(['python.exe','python313.dll','LICENSE.txt','Lib/os.pyc',
+    'Lib/site-packages/blasto_node/cli.pyc','Lib/site-packages/blasto_node/LICENSE'].map(name=>['win-unpacked/resources/worker/' + name,'']))})
   assert.equal(verify('--asar',dir).length,2)
   write(dir,{'linux-unpacked/resources/worker/lib/python3.13/site-packages/blasto_node/cli.py':''})
   assert.throws(()=>verify('--asar',dir),/Raw source: worker\/.*cli\.py/)
-  write(dir,worker('win-unpacked/resources'))
-  assert.throws(()=>verify('--asar',path.join(dir,'win-unpacked')),/Unexpected worker/)
+  write(dir,{'win-unpacked/resources/worker/Lib/site-packages/blasto_node/cli.py':''})
+  assert.throws(()=>verify('--asar',path.join(dir,'win-unpacked')),/Raw source: worker\/.*cli\.py/)
 })
 
 test('packaging uses the bundle while development uses source',()=>{

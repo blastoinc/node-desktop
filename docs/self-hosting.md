@@ -14,7 +14,7 @@ HTTP is limited to localhost and loopback addresses for Core. The separate infer
 
 When Core runs on localhost, it stores files in its own local folder. You do not need a File Server Node for that default path. Choose File Server Node in Setup only when you want a split-out storage machine with its own folder. Register more than one File Server Node when Core should spread file work across those disks.
 
-On macOS and Linux, a compute node can run jobs for this Core. Select Run jobs on this computer in Setup or Settings. Desktop starts its built-in worker with --control-plane, --node-id and --execute, and passes the node token only through the environment. The worker stops when you pause or remove the connection, when Core refuses the token, or when Desktop quits. A short network problem does not stop it, because it renews its own leases. To serve several Cores from one computer, choose Connect another Vibe on the dashboard. Each connection needs its own folder.
+A compute node can run jobs for this Core on macOS, Windows and Linux. Select Run jobs on this computer in Setup or Settings. Desktop starts its built-in worker with --control-plane, --node-id and --execute, adds --supervised on Windows, and passes the node token only through the environment. The worker stops when you pause or remove the connection, when Core refuses the token, or when Desktop quits. A short network problem does not stop it, because it renews its own leases. To serve several Cores from one computer, choose Connect another Vibe on the dashboard. Each connection needs its own folder.
 
 ## Local deployment prerequisites
 

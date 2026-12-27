@@ -68,6 +68,15 @@ test('the worker gets its token through the environment and nothing it does not 
   assert.equal(workerEnv({...p,core:'http://localhost:8765'},'secret',{}).BLASTO_LOCAL_MODE,'true')
   assert.deepEqual(workerArgs(p),['worker','--control-plane','https://core.example.org','--node-id','node-1','--execute'])
 })
+test('the worker on Windows finds coding tools and the system',{skip:process.platform !== 'win32'},t=>{
+  const home = temp(t)
+  const env = workerEnv({core:'https://core.example.org',node_id:'node-1'},'secret',
+    {Path:'C:\\Windows\\System32;relative',APPDATA:path.join(home,'Roaming'),ProgramFiles:'D:\\Programs',SystemDrive:'C:',ComSpec:'cmd.exe',OTHER:'private'},home)
+  assert.deepEqual(env.PATH.split(';'),['C:\\Windows\\System32',path.join(home,'.local\\bin'),path.join(home,'.bun\\bin'),
+    path.join(home,'Roaming\\npm'),'D:\\Programs\\nodejs','D:\\Programs\\Git\\cmd'])
+  assert.ok(!('Path' in env) && !('OTHER' in env))
+  assert.equal(env.SystemDrive + env.ComSpec,'C:cmd.exe')
+})
 test('the worker is found in the usual folders of an app opened from the desktop',{skip:process.platform === 'win32'},t=>{
   const home = temp(t)
   const bin = path.join(home,'.local/bin')

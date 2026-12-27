@@ -6,7 +6,7 @@ const path = require('node:path')
 const {createHash} = require('node:crypto')
 const {gunzipSync} = require('node:zlib')
 const yaml = require('yaml')
-const {TARGETS,PLATFORMS,trim,verified} = require('../scripts/bundle-worker')
+const {TARGETS,PLATFORMS,WINDOWS_UNUSED,trim,verified} = require('../scripts/bundle-worker')
 const {bundledWorker,certificates} = require('../src/main/worker-command')
 const {worker} = require('../src/main/worker-process')
 const {hostCommand} = require('../src/main/local-stack')
@@ -48,7 +48,7 @@ test('every download is pinned and fits the Python of the vendored worker',()=>{
   }
   assert.throws(()=>verified(Buffer.from('changed'),manifest.sha256,'file'),/Unexpected contents of file/)
 })
-test('each package that can run jobs copies its own worker',()=>{
+test('each package copies its own worker',()=>{
   const {mac,linux,win} = yaml.parse(fs.readFileSync('electron-builder.yml','utf8'))
   const copied = (name,{target,extraResources})=>{
     const from = extraResources.find(({to})=>to === 'worker').from
@@ -56,25 +56,30 @@ test('each package that can run jobs copies its own worker',()=>{
   }
   assert.deepEqual(copied('mac',mac),PLATFORMS.darwin.map(name=>'build/worker/' + name))
   assert.deepEqual(copied('linux',linux),PLATFORMS.linux.map(name=>'build/worker/' + name))
-  assert.equal(win.extraResources,undefined)
-  assert.deepEqual(PLATFORMS.win32,[])
+  assert.deepEqual(copied('win',win),PLATFORMS.win32.map(name=>'build/worker/' + name))
   assert.ok(mac.signIgnore.some(rule=>new RegExp(rule).test('/worker/lib/os.pyc') && !new RegExp(rule).test('/worker/lib/_ssl.so')))
 })
-test('trimming keeps the interpreter and its libraries',t=>{
+function trimmed(t,keep,drop,unused) {
   const root = temp(t)
+  for (const file of [...keep,...drop]) {
+    fs.mkdirSync(path.join(root,path.dirname(file)),{recursive:true})
+    fs.writeFileSync(path.join(root,file),'')
+  }
+  trim(root,unused)
+  const left = fs.readdirSync(root,{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile())
+    .map(entry=>path.relative(root,path.join(entry.parentPath,entry.name)).split(path.sep).join('/'))
+  assert.deepEqual(left.sort(),keep.sort())
+}
+test('trimming keeps the interpreter and its libraries',t=>{
   const keep = ['bin/python3.13','lib/libncursesw.so.6','lib/python3.13/os.py','lib/python3.13/LICENSE.txt','lib/python3.13/json/__init__.py',
     'lib/python3.13/lib-dynload/zlib.so']
   const drop = ['bin/pip','bin/python3','include/Python.h','share/man/python.1','lib/libpython3.13.dylib','lib/tk9.0/tk.tcl','lib/python3.13/test/a.py',
     'lib/python3.13/turtle.py','lib/python3.13/config-3.13-darwin/Makefile','lib/python3.13/lib-dynload/_tkinter.so','lib/python3.13/lib-dynload/xxsubtype.so',
     'lib/python3.13/site-packages/pip/__init__.py']
-  for (const file of [...keep,...drop]) {
-    fs.mkdirSync(path.join(root,path.dirname(file)),{recursive:true})
-    fs.writeFileSync(path.join(root,file),'')
-  }
-  trim(root)
-  const left = fs.readdirSync(root,{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile())
-    .map(entry=>path.relative(root,path.join(entry.parentPath,entry.name)).split(path.sep).join('/'))
-  assert.deepEqual(left.sort(),keep.sort())
+  trimmed(t,keep,drop)
+  trimmed(t,['python.exe','python3.dll','python313.dll','vcruntime140.dll','LICENSE.txt','DLLs/_ssl.pyd','DLLs/_ctypes.pyd','DLLs/libssl-3-x64.dll',
+    'Lib/os.py','Lib/json/__init__.py'],['pythonw.exe','include/Python.h','libs/python313.lib','Scripts/pip.exe','tcl/tcl8.6/a.tcl','DLLs/_testcapi.pyd',
+    'DLLs/_ctypes_test.pyd','DLLs/tcl86t.dll','DLLs/_tkinter.pyd','Lib/venv/scripts/nt/venvlauncher.exe','Lib/site-packages/pip/a.exe'],WINDOWS_UNUSED)
 })
 test('the worker finds the certificates of Red Hat systems',()=>{
   const redHat = '/etc/pki/tls/certs/ca-bundle.crt'

@@ -11,7 +11,7 @@ Release tags and Desktop release builds always sign. If a required secret or var
 | --- | --- | --- |
 | macOS | The app for arm64 and x64, with a Developer ID Application certificate, the hardened runtime and a secure timestamp. The DMG is signed with the same certificate. Apple notarizes the app and the DMG with `notarytool`. The ticket is stapled to both the `.app` and the `.dmg`. | `codesign --verify --deep --strict`, `xcrun stapler validate` on the app and the DMG, and `spctl --assess` |
 | Linux | A detached armored GPG signature (`.asc`) for the AppImage and the deb, plus `SHA256SUMS` and `SHA256SUMS.asc` | `gpg --verify` against the pinned fingerprint and `blasto-release-key.asc` |
-| Windows | The app, its elevation helper, the uninstaller and the NSIS installer, through Azure Artifact Signing | `Get-AuthenticodeSignature` with `Status -eq 'Valid'`, a timestamp, and a verified publisher, including the installed files |
+| Windows | The app, the Python of its worker, its elevation helper, the uninstaller and the NSIS installer, through Azure Artifact Signing | `Get-AuthenticodeSignature` with `Status -eq 'Valid'`, a timestamp, and a verified publisher, including the installed files |
 
 The ZIP container is not notarized itself. macOS checks the signed, notarized and stapled app inside.
 

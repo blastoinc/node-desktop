@@ -5,23 +5,29 @@ const {spawn} = require('node:child_process')
 const {keys,nodeTokens,systemEnv} = require('./local-stack')
 const {bundledWorker,certificates,findWorker} = require('./worker-command')
 
-// The worker needs file locks that Windows does not have.
-const canRunJobs = process.platform !== 'win32'
+const windows = process.platform === 'win32'
 const NETWORK = /^(HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|LANG|LC_ALL|SHELL)$/i
 
-// Closing descriptor 3 stops the worker, also when this app crashes or is killed. The worker first gets
+// macOS and Linux. Closing descriptor 3 stops the worker, also when this app crashes or is killed. The worker first gets
 // time to stop its agents, because they run in process groups of their own.
 const SUPERVISOR = '(cat <&3 >/dev/null; kill -INT $$; n=0; while [ $n -lt 15 ] && kill -0 $$; do sleep 1; n=$((n+1)); done; ' +
   'kill -KILL $$) 2>/dev/null & exec "$@" 3<&-'
 
 // Apps opened from the desktop get a short PATH that leaves out the usual places for command-line tools.
+// On Windows an app also keeps the PATH from before a tool was installed.
 function workerPath(env = process.env,home = homedir()) {
-  const usual = [path.join(home,'.local/bin'),'/opt/homebrew/bin','/usr/local/bin',path.join(home,'.bun/bin'),path.join(home,'.npm-global/bin')]
-  return [...new Set([...(env.PATH || '/usr/bin:/bin').split(':'),...usual])].filter(path.isAbsolute).join(':')
+  // Windows names the variable Path.
+  const value = name=>env[name] ?? Object.entries(env).find(([key])=>windows && key.toUpperCase() === name)?.[1]
+  const own = [path.join(home,'.local/bin'),path.join(home,'.bun/bin')]
+  const usual = windows ? [...own,path.join(value('APPDATA') || path.join(home,'AppData/Roaming'),'npm'),
+    ...['nodejs','Git/cmd'].map(dir=>path.join(value('PROGRAMFILES') || 'C:/Program Files',dir))]
+    : [own[0],'/opt/homebrew/bin','/usr/local/bin',own[1],path.join(home,'.npm-global/bin')]
+  const system = windows ? path.join(value('SYSTEMROOT') || 'C:/Windows','System32') : '/usr/bin:/bin'
+  return [...new Set([...(value('PATH') || system).split(path.delimiter),...usual])].filter(path.isAbsolute).join(path.delimiter)
 }
 function workerEnv(p,token,env = process.env,home = homedir()) {
   return {
-    ...systemEnv(env),
+    ...Object.fromEntries(Object.entries(systemEnv(env)).filter(([name])=>name.toUpperCase() !== 'PATH')),
     ...Object.fromEntries(Object.entries(env).filter(([name])=>NETWORK.test(name))),
     ...keys(env),...nodeTokens(token),
     PATH:workerPath(env,home),
@@ -49,7 +55,7 @@ function worker(p,token,changed,env = process.env,resources = process.resourcesP
   function stop() {
     const current = child
     child = null
-    current?.stdio[3].end()
+    current?.stdio[windows ? 0 : 3].end()
   }
   function start() {
     if (child) return report(null)
@@ -64,18 +70,21 @@ function worker(p,token,changed,env = process.env,resources = process.resourcesP
       fs.mkdirSync(dir,{recursive:true,mode:0o700})
       log = fs.openSync(path.join(dir,'worker.log'),'w',0o600)
     } catch { return report('workerStopped') }
-    const proc = child = spawn('/bin/sh',['-c',SUPERVISOR,'blasto-node',...command,...workerArgs(p)],
-      {cwd:p.workspace,detached:true,env:full,stdio:['ignore',log,log,'pipe']})
+    // Windows has no signals or process groups. There the worker watches its stdin and ends its own agents.
+    const proc = child = windows ? spawn(command[0],[...command.slice(1),...workerArgs(p),'--supervised'],
+      {cwd:p.workspace,windowsHide:true,env:full,stdio:['pipe',log,log]})
+      : spawn('/bin/sh',['-c',SUPERVISOR,'blasto-node',...command,...workerArgs(p)],
+        {cwd:p.workspace,detached:true,env:full,stdio:['ignore',log,log,'pipe']})
     occupied.add(p.workspace)
     fs.closeSync(log)
-    proc.stdio[3]?.on('error',()=>{})
+    proc.stdio[windows ? 0 : 3]?.on('error',()=>{})
     let done = false
     const ended = ()=>{
       if (done) return
       done = true
       occupied.delete(p.workspace)
       // Only the supervisor is left in this process group.
-      if (proc.pid) try { process.kill(-proc.pid,'SIGKILL') } catch {}
+      if (proc.pid && !windows) try { process.kill(-proc.pid,'SIGKILL') } catch {}
       if (child !== proc) return
       child = null
       report('workerStopped')
@@ -85,4 +94,4 @@ function worker(p,token,changed,env = process.env,resources = process.resourcesP
   }
   return executor
 }
-module.exports = {canRunJobs,worker,workerArgs,workerEnv,workerPath,SUPERVISOR}
+module.exports = {worker,workerArgs,workerEnv,workerPath,SUPERVISOR}

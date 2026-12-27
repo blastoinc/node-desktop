@@ -26,7 +26,7 @@ Assert-Signature $installers[0].FullName
 $target = Join-Path ([IO.Path]::GetTempPath()) 'blasto-node-signature-check'
 $install = Start-Process $installers[0].FullName -ArgumentList '/S', '/currentuser', "/D=$target" -Wait -PassThru
 if ($install.ExitCode) { throw "Installer failed with exit code $($install.ExitCode)." }
-foreach ($file in 'Blasto Node.exe', 'Uninstall Blasto Node.exe', 'resources/elevate.exe') {
+foreach ($file in 'Blasto Node.exe', 'Uninstall Blasto Node.exe', 'resources/elevate.exe', 'resources/worker/python.exe') {
     if (!(Test-Path -LiteralPath (Join-Path $target $file))) { throw "The installer did not install $file." }
 }
 Get-ChildItem $target -Recurse -Filter *.exe | ForEach-Object { Assert-Signature $_.FullName }

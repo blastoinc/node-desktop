@@ -24,7 +24,7 @@ function Sign([string[]] $Files) {
 Build collect
 $embedded = @(Get-ChildItem dist/signing/*.exe)
 if ($embedded.Count -ne 2) { throw "Expected elevate.exe and the uninstaller, found $($embedded.Count) files." }
-Sign (@("$PWD/dist/win-unpacked/Blasto Node.exe") + $embedded.FullName)
+Sign (@("$PWD/dist/win-unpacked/Blasto Node.exe", "$PWD/dist/win-unpacked/resources/worker/python.exe") + $embedded.FullName)
 Build embed '--win', '--prepackaged', 'dist/win-unpacked'
 Sign (Get-ChildItem dist/Blasto-Node-*.exe).FullName
 node scripts/windows-signing.js

@@ -195,7 +195,7 @@ function layout() {
     save:settings,remove:settings && data.registered,metrics:dash,statusLine:dash || wizard && step===3,
     license:dash || settings,detectedRole:wizard && step===1 && !!data.detectedRole,
     connections:dash && data.connections.length > 0,
-    jobRunner:data.canRunJobs && !data.profile.localMode,jobsElsewhere:!data.canRunJobs && !data.profile.localMode,
+    jobRunner:!data.profile.localMode,
     reader:view==='docs',chat:view==='help',warning:!data.secure
   }
   for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
