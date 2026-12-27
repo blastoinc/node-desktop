@@ -73,6 +73,10 @@ class Store {
         this.data.role = previous
       }
     }
+    // Older versions only ran the selected role. Keep other saved roles dormant until started.
+    for (const entry of [this.data,...Object.values(this.data.parked)]) {
+      for (const role of ROLES) entry.profiles[role].enabled ??= role === entry.role
+    }
     if (loaded && cleaned) this.save()
   }
 
@@ -130,6 +134,9 @@ class Store {
         token:this.tokenOf(entry,memory,roles[0]),profiles:roles.map(role=>entry.profiles[role])}] : []
     })
   }
+  connectionToken({active,key},role) {
+    return active ? this.token(role) : this.tokenOf(this.data.parked[key],this.waiting[key],role)
+  }
   /** The key of the first parked connection that passes the test. */
   find(test) {
     return Object.keys(this.data.parked).find(key=>{
@@ -170,7 +177,7 @@ class Store {
   place(p,token,key) {
     const entry = this.data.parked[key] || {...another(this.data),temporary:{}}
     entry.role = 'worker'
-    entry.profiles.worker = p
+    entry.profiles.worker = {...p,enabled:true}
     key ||= keyOf(entry)
     if (this.secure) entry.sealed.worker = this.seal(p,token)
     entry.temporary.worker = !this.secure
@@ -192,11 +199,13 @@ class Store {
   update(p,token) {
     const {role,sealed,profiles} = this.data
     if (p.role !== role) throw Error('role')
+    const registered = !!this.token()
     if (token && this.secure) sealed[role] = this.seal(p,token)
     else delete sealed[role]
     this.memory[role] = token
     this.temporary[role] = !!token && !this.secure
     dropRemoved(p)
+    p.enabled = !!token && (!registered || profiles[role].enabled !== false)
     profiles[role] = p
     this.save()
   }

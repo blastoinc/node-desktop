@@ -95,6 +95,13 @@
 <button id="setupChecklist" data-t="setupChecklist"></button>
 </section>
 <div id="steps"><div>1 · <span data-t="mode"></span></div><div>2 · <span data-t="connect"></span></div><div>3 · <span data-t="finish"></span></div></div>
+<section id="rolePicker">
+<p><strong data-t="mode"></strong>: <output id="selectedMode"></output></p>
+<details id="modeOptions"><summary data-t="changeMode"></summary>
+<div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small><small class="pill" hidden></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small><small class="pill" hidden></small></button><button id="file_server"><strong data-t="file_server"></strong><small data-t="storageHint"></small><small class="pill" hidden></small></button></div>
+<p data-t="switchHint"></p>
+</details>
+</section>
 <section id="config">
 <details id="localStack"><summary data-t="localStack"></summary>
 <p data-t="stackHint"></p>
@@ -103,11 +110,6 @@
 <button id="launchStack" data-t="launchStack"></button>
 <p id="stackStatus" class="feedback" hidden></p></details>
 <p id="detectedRole" class="feedback" hidden></p>
-<p><strong data-t="mode"></strong>: <output id="selectedMode"></output></p>
-<details id="modeOptions"><summary data-t="changeMode"></summary>
-<div class="grid modes"><button id="model_server"><strong data-t="model_server"></strong><small data-t="aiHint"></small></button><button id="worker"><strong data-t="worker"></strong><small data-t="computeHint"></small></button><button id="file_server"><strong data-t="file_server"></strong><small data-t="storageHint"></small></button></div>
-<p data-t="switchHint"></p>
-</details>
 <div id="ai">
 <div class="grid"><label><span data-t="backend"></span><select id="backend"><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="llamacpp">llama.cpp</option><option value="openai_compatible">OpenAI Compatible</option></select></label><label><span data-t="endpoint"></span><input id="endpoint" type="url" autocomplete="off"></label></div>
 <div class="row"><button id="detect" data-t="detect" class=""></button><button id="probe" data-t="probe" class=""></button></div>
@@ -123,7 +125,10 @@
 </details>
 </fieldset>
 <div id="jobRunner"><label><input type="checkbox" id="runJobs"><span data-t="runJobs"></span></label><p data-t="runJobsHint"></p></div></div>
-<div id="storage"><label><span data-t="storage"></span><input id="storageDir" type="text" autocomplete="off"></label><button id="storageFolder" data-t="folder" class=""></button></div>
+<div id="storage"><label><span data-t="storage"></span><input id="storageDir" type="text" autocomplete="off"></label><button id="storageFolder" data-t="folder" class=""></button>
+<label><span data-t="filePort"></span><input id="filePort" type="number" min="1024" max="65535"></label>
+<label><span data-t="fileUrl"></span><input id="fileUrl" type="url" autocomplete="off"></label>
+<p data-t="fileUrlHint"></p></div>
 <p id="setupStatus" class="feedback" hidden></p>
 </section>
 <section id="address"><label><span data-t="core"></span><input id="core" type="url" autocomplete="off"></label><button id="test" data-t="test" class=""></button><p id="connectStatus" class="feedback" hidden></p></section>

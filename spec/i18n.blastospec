@@ -14,6 +14,7 @@
   "worker":"runJobsHint, workerMissing and the frozen guides say that the job worker comes with the app on macOS, Windows and Linux. No message says that jobs run only on other systems. workerMissing asks the person to install Blasto Node again, never to install a command. The guides name Git and the coding tools that jobs still need.",
   "providerSelection":"Localize the checkbox group instructions, the additional providers field and the compute node guide in English and Spanish. Preserve provider names and custom identifiers in both languages.",
   "localStackGuide":"Adds no catalog keys. The frozen guides describe only the parts of the local stack that the app sets up, in English and Spanish.",
+  "nodeTypes":"Use changeMode and switchHint to explain concurrent roles. Display each registered type with its localized status in the picker and connection list.",
   "keyParity":true,
   "placeholderParity":true,
   "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",

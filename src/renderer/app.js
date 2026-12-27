@@ -98,6 +98,8 @@ function fill() {
   fillProviders(p.providers)
   if (!$('core').value) $('core').value = data.lastBlastoUrl || ''
   $('storageDir').value = p.storage ?? ''
+  $('filePort').value = p.filePort || 9001
+  $('fileUrl').value = p.fileUrl?.startsWith('https://') ? p.fileUrl : ''
   $('runJobs').checked = !!p.runJobs
   suggestFolder()
   $('auto').checked = data.auto
@@ -180,13 +182,15 @@ function renderQr() {
 }
 function profile() {
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:selectedProviders(),runJobs:$('runJobs').checked}
+    workspace:$('workspace').value,storage:$('storageDir').value,
+    filePort:Number($('filePort').value),fileUrl:$('fileUrl').value.trim(),providers:selectedProviders(),runJobs:$('runJobs').checked}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
   const ai = data.profile.role === 'model_server'
   const files = data.profile.role === 'file_server'
   const sections = {
+    rolePicker:dash || settings || wizard && step===1,
     steps:wizard,checklist:wizard,config:settings || wizard && step===1,ai,compute:data.profile.role==='worker',storage:files,
     address:settings || wizard && step===2,credentials:wizard && step===2 && !data.registered && !data.signedIn,
     hero:dash || wizard && step===3,controls:dash,service:settings || wizard && step===3,
@@ -201,12 +205,22 @@ function layout() {
   for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))
   Array.from($('steps').children).forEach((el,i)=>el.classList.toggle('active',step===i+1))
-  for (const role of ['worker','model_server','file_server']) $(role).classList.toggle('active',role===data.profile.role)
+  const roles = data.connections.find(connection=>connection.active)?.roles || []
+  for (const role of ['worker','model_server','file_server']) {
+    const button = $(role)
+    button.classList.toggle('active',role===data.profile.role)
+    button.setAttribute('aria-pressed',String(role===data.profile.role))
+    const pill = button.querySelector('.pill')
+    const status = roles.find(item=>item.role===role)?.status
+    pill.hidden = !status
+    pill.textContent = status ? t[status] : ''
+    pill.dataset.kind = STATUS_KIND[status] || 'neutral'
+  }
   $('selectedMode').textContent = t[data.profile.role]
   $('heading').textContent = t[view]
   $('next').textContent = step===3 ? t.dashboard : t.next
   $('installed').textContent = t[data.installed?'installed':'absent']
-  $('core').readOnly = data.registered
+  $('core').readOnly = data.registered || roles.length > 0
 }
 function live() {
   const p = data.profile,m = data.metrics
@@ -248,13 +262,15 @@ function connectionButton(key,title,fn) {
   return button
 }
 function connectionRow(connection) {
-  const {key,active,status,place,email,role,folder,problem} = connection
+  const {key,active,status,place,email,roles,folder,problem} = connection
   const title = [place,email].filter(Boolean).join(' · ')
   const row = element('div','')
   row.className = 'connection'
   const about = element('div','')
   about.className = 'grow'
-  about.append(element('strong',title),element('small',[t[role],folder].filter(Boolean).join(' · ')))
+  about.append(element('strong',title))
+  for (const item of roles) about.append(element('small',t[item.role] + ' · ' + t[item.status]))
+  if (folder) about.append(element('small',folder))
   if (problem) about.append(element('small',t[problem]))
   const pill = element('b',t[status])
   pill.className = 'pill'
@@ -279,6 +295,7 @@ function renderConnections() {
 }
 function navigate(page,number=1) {
   view = page
+  if (page==='dashboard') $('modeOptions').open = true
   step = number
   layout()
   window.scrollTo(0,0)
@@ -286,7 +303,7 @@ function navigate(page,number=1) {
   if (view==='setup' && !data.registered) handle(()=>detectRole())()
 }
 async function detectRole() {
-  if (roleReady || data.registered || data.profile.role === 'file_server') return
+  if (roleReady || data.connections.some(connection=>connection.active) || data.registered || data.profile.role === 'file_server') return
   roleReady = true
   const role = data.profile.role
   const node = data.profile.node_id
@@ -326,7 +343,7 @@ function update({data:next,view:page,notice:key}) {
   else if (!$('core').value) $('core').value = data.profile.core || data.lastBlastoUrl || ''
   suggestFolder()
   if (changed || locale) $('messages').replaceChildren()
-  if (page==='profile') navigate(view)
+  if (page==='profile') navigate(data.registered ? view : 'setup')
   else if (page==='finish') navigate('setup',3)
   else if (page || !view) navigate(page || (data.registered?'dashboard':'setup'))
   else {
@@ -363,6 +380,7 @@ for (const id of ['worker','model_server','file_server']) click(id,()=>{
   roleReady = true
   roleGen++
   if (data.profile.role!==id) return call('select',id)
+  if (!data.registered && view!=='setup') navigate('setup')
 })
 click('folder',async()=>{ $('workspace').value = await call('folder') || $('workspace').value })
 click('storageFolder',async()=>{ $('storageDir').value = await call('folder') || $('storageDir').value })

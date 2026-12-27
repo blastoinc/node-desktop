@@ -177,3 +177,21 @@ test('nodes saved by an older version do not start running jobs by themselves',t
   assert.ok(!store.current.runJobs)
   assert.deepEqual([store.data.parked,store.data.paused],[{},false])
 })
+
+test('only the selected role starts automatically when upgrading old multi-profile settings',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const crypto = {isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
+  const store = new Store(dir,crypto)
+  for (const role of ['model_server','worker']) {
+    store.select(role)
+    store.update({...store.current,core:'https://example.org'},role+'-token')
+  }
+  for (const profile of Object.values(store.data.profiles)) delete profile.enabled
+  store.save()
+  const restored = new Store(dir,crypto)
+  assert.equal(restored.current.enabled,true)
+  restored.select('model_server')
+  assert.equal(restored.current.enabled,false)
+  assert.equal(restored.token(),'model_server-token')
+})
