@@ -135,6 +135,8 @@ jobs:
 
       - name: Verify that the packages contain compiled output only
         run: node scripts/verify-compiled.js --asar dist
+      - name: Run a job with the worker in the signed app
+        run: node scripts/smoke-worker.js
       - uses: actions/upload-artifact@v4
         with:
           name: Blasto-Node-${{ matrix.os }}-signed

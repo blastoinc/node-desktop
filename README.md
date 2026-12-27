@@ -11,7 +11,7 @@ Open-source [core-safety](https://github.com/blastoinc/core-safety) is always on
 3. Install the optional login service and start the node. Check the status line and ID against Core. Closing the window leaves the tray active. Quit ends the process. In Settings, choose System, Light or Dark appearance. The default follows the operating system and the choice is cached locally so launch does not flash the wrong theme.
 4. Open Guides with CmdOrCtrl+/ or the help assistant with CmdOrCtrl+Shift+H. Questions and matched guide text go to the configured Core when connected. Offline answers use the bundled guides.
 
-Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. With Run jobs on this computer selected, macOS and Linux nodes also start a `blasto-node` worker, which you install separately. Other profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker.
+Each mode has an independent ID and token. Switching stops the previous heartbeat. Saving a registered profile updates its advertisement. Remote Core needs network access to the advertised AI URL. Compute registration reports capacity and health. With Run jobs on this computer selected, macOS and Linux nodes also start the job worker that comes with the app. Jobs use Git and the coding tools on the computer. Other profiles report telemetry only. Managed local profiles delegate jobs to a licensed worker. The local worker uses this computer by default. Set BLASTO_WORKER_MODE=docker for an isolated worker.
 
 ## Connect several Vibes
 
@@ -29,7 +29,7 @@ The signed-out screen asks only for the self-hosted Blasto URL. Sign in with Bla
 
 CommonJS main modules own networking, storage, native services and telemetry. The sandboxed renderer uses a small IPC bridge. The frozen English and Spanish guides ship with the app. See [release instructions](docs/DESKTOP_RELEASE.md), [code signing setup](docs/CODE_SIGNING.md) and [service contract](spec/service.blastospec).
 
-Node 22 or newer is required. GitHub Actions installs dependencies, runs syntax and branding checks, runs the Node test suite and packages all three platforms. Keep local checks to `node scripts/generate-icons.js` and `node scripts/check-syntax.js`.
+Node 22 or newer is required. The job worker comes from Blasto Core as compiled Python in `vendor/worker`. See [the worker](docs/DESKTOP_RELEASE.md#the-worker) to update it. GitHub Actions installs dependencies, runs syntax and branding checks, runs the Node test suite and packages all three platforms. Keep local checks to `node scripts/generate-icons.js` and `node scripts/check-syntax.js`.
 
 ## Self-hosting
 

@@ -5,5 +5,7 @@ const base = path.basename(__dirname) === 'main' ? path.join(__dirname,'..') : _
 module.exports = {
   page:path.join(base,'renderer/index.html'),
   preload:path.join(base,'preload/index.js'),
-  asset:name=>path.join(base,'../assets',name)
+  asset:name=>path.join(base,'../assets',name),
+  // Installed apps keep the job worker beside the archive.
+  workerPython:(resources = process.resourcesPath)=>resources && path.join(resources,'worker/bin/python3.13')
 }

@@ -146,8 +146,8 @@
   "confirmRemove": "Remove {name} from this computer? Its folder stays.",
   "folderInUse": "Another connected Vibe uses this folder. Choose a separate one.",
   "runJobs": "Run jobs on this computer",
-  "runJobsHint": "Starts a worker for this Vibe with your signed-in tools. The folder keeps its files separate, but its jobs run as your user. Requires the blasto-node command.",
+  "runJobsHint": "Starts a worker for this Vibe with your signed-in tools. The folder keeps its files separate, but its jobs run as your user.",
   "jobsElsewhere": "Jobs run on macOS and Linux. On this computer, the node reports its status.",
-  "workerMissing": "Connected, but not running jobs. Install the blasto-node command on this computer.",
+  "workerMissing": "Connected, but not running jobs. Install Blasto Node again to bring back its worker.",
   "workerStopped": "The worker stopped and will start again. See .blasto-node/worker.log in its folder."
 }

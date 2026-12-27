@@ -4,6 +4,7 @@ const {spawn} = require('node:child_process')
 const {randomBytes,X509Certificate} = require('node:crypto')
 const {setTimeout:wait} = require('node:timers/promises')
 const {CoreClient} = require('./core-client')
+const {bundledWorker} = require('./worker-command')
 
 function config(input={},env=process.env) {
   const mode = input.mode ?? env.BLASTO_WORKER_MODE ?? 'host'
@@ -41,7 +42,7 @@ function run(file,args,cwd,input='',env=process.env) {
 const compose = ['compose','-p','blasto-local','-f','compose.json']
 const workerCommand = port=>['worker','--control-plane','http://127.0.0.1:'+port,'--node-id','local','--execute']
 
-const hostCommand = port=>['blasto-node',...workerCommand(port)]
+const hostCommand = (port,resources)=>[...bundledWorker(resources) || ['blasto-node'],...workerCommand(port)]
 
 // Older Core images and host CLIs need the same token as the current worker.
 const nodeTokens = token=>({BLASTO_NODE_TOKEN:token,FOREMAN_NODE_TOKEN:token})

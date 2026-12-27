@@ -10,6 +10,7 @@ function check(dir, syntax = true) {
   for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
     if (['.git','node_modules','dist','dist-app'].includes(entry.name) || entry.isSymbolicLink()) continue
     const file = path.join(dir, entry.name)
+    if (file === path.join('build','worker')) continue
     if (entry.isDirectory()) check(file, syntax)
     else {
       const data = fs.readFileSync(file,'utf8')

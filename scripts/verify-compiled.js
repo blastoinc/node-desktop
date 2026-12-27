@@ -51,6 +51,21 @@ function check(files,expected) {
   if (problems.length) throw Error(problems.join('\n'))
 }
 
+// macOS and Linux packages also carry the job worker with a Python of its own. Windows cannot run it.
+function checkWorker(resources) {
+  const dir = path.join(resources,'worker')
+  if (/[\\/]win(?:-\w+)?-unpacked[\\/]/.test(resources + path.sep)) {
+    if (fs.existsSync(dir)) throw Error('Unexpected worker')
+    return
+  }
+  const files = fs.existsSync(dir) ? [...readDir(dir,'worker/').keys()] : []
+  const needed = ['bin/python3.13','lib/python3.13/os.pyc','lib/python3.13/LICENSE.txt',
+    ...['cli.pyc','LICENSE'].map(name=>'lib/python3.13/site-packages/blasto_node/' + name)]
+  const problems = needed.filter(name=>!files.includes('worker/' + name)).map(name=>'Missing: worker/' + name)
+  problems.push(...files.filter(name=>/\.(?:py|pyi|map)$/i.test(name)).map(name=>'Raw source: ' + name))
+  if (problems.length) throw Error(problems.join('\n'))
+}
+
 function findAsars(target) {
   if (!fs.statSync(target).isDirectory()) return [target]
   return fs.readdirSync(target,{withFileTypes:true}).flatMap(entry=>{
@@ -67,7 +82,7 @@ function verify(mode,target) {
   const archives = findAsars(target || 'dist')
   if (!archives.length) throw Error('No app.asar found in ' + (target || 'dist'))
   for (const file of archives) {
-    try { check(readAsar(file),packaged) } catch (err) { throw Error(file + '\n' + err.message) }
+    try { check(readAsar(file),packaged); checkWorker(path.dirname(file)) } catch (err) { throw Error(file + '\n' + err.message) }
   }
   return archives
 }

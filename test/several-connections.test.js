@@ -72,15 +72,18 @@ async function desktop(home,args=[],env={}) {
     signIn:({url,email})=>call('signInPassword',{core:url,username:email,password:'secret'}),
     exited:()=>new Promise(resolve=>child.once('exit',resolve))}
 }
-// Stands in for the separately installed worker. It writes down how it was started and when it was asked to stop.
+// Stands in for the worker. It writes down how it was started and when it was asked to stop.
+// A shell script can lose the one signal that asks it to stop while it waits for another command, so this is not one.
 function installWorker(home) {
   fs.mkdirSync(path.join(home,'bin'))
-  fs.writeFileSync(path.join(home,'bin/blasto-node'),`#!/bin/sh
-trap 'echo stopped >> events; exit 0' INT
-echo "$BLASTO_NODE_TOKEN|$CORE_PROVIDERS|$BLASTO_LOCAL_MODE|$OTHER_SECRET|$*" > started
-echo $$ > pid
-echo started >> events
-while :; do sleep 0.1; done
+  fs.writeFileSync(path.join(home,'bin/blasto-node'),`#!${process.execPath}
+const fs = require('node:fs')
+const {BLASTO_NODE_TOKEN,CORE_PROVIDERS,BLASTO_LOCAL_MODE,OTHER_SECRET} = process.env
+process.on('SIGINT',()=>{ fs.appendFileSync('events','stopped\\n'); process.exit() })
+fs.writeFileSync('started',[BLASTO_NODE_TOKEN,CORE_PROVIDERS,BLASTO_LOCAL_MODE,OTHER_SECRET,process.argv.slice(2).join(' ')].join('|') + '\\n')
+fs.writeFileSync('pid',process.pid + '\\n')
+fs.appendFileSync('events','started\\n')
+setInterval(()=>{},1000)
 `,{mode:0o755})
 }
 function temp(t) {

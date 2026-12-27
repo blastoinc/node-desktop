@@ -26,6 +26,11 @@ mac:
     - from: build
       to: .
       filter: ["en.lproj/InfoPlist.strings", "es.lproj/InfoPlist.strings"]
+    # The job worker with its own Python. scripts/bundle-worker.js fills these folders.
+    - from: "build/worker/mac-${arch}"
+      to: worker
+  # Bytecode holds no machine code. The signature of the app covers it like any other resource.
+  signIgnore: ['\.pyc$']
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
@@ -43,6 +48,9 @@ nsis:
   allowToChangeInstallationDirectory: true
 linux:
   category: Development
+  extraResources:
+    - from: "build/worker/linux-${arch}"
+      to: worker
   mimeTypes: [x-scheme-handler/blasto-node]
   target:
     - target: AppImage
