@@ -102,6 +102,11 @@ async function recover(page,ready) {
   if (!ready(after)) throw Error('Try again did not bring the app back: ' + JSON.stringify(after))
 }
 
+// Electron's helper processes can outlive the main one and keep writing to the settings folder, so end them together.
+function stop(app) {
+  if (process.platform !== 'win32' && app.pid) try { return process.kill(-app.pid,'SIGKILL') } catch {}
+  app.kill('SIGKILL')
+}
 async function check(file,name,files,ready,then) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-node-smoke-'))
   const settings = path.join(home,'settings')
@@ -109,7 +114,8 @@ async function check(file,name,files,ready,then) {
   for (const [target,value] of Object.entries(files)) fs.writeFileSync(path.join(home,target),JSON.stringify(value))
   const log = []
   const app = spawn(file,['--remote-debugging-port=' + PORT,'--user-data-dir=' + settings],
-    {env:{...process.env,BLASTO_SHARED_ACCOUNTS_PATH:path.join(home,'shared-accounts.json')},stdio:['ignore','pipe','pipe']})
+    {env:{...process.env,BLASTO_SHARED_ACCOUNTS_PATH:path.join(home,'shared-accounts.json')},stdio:['ignore','pipe','pipe'],
+     detached:process.platform !== 'win32'})
   const gone = new Promise(resolve=>{ app.once('exit',resolve); app.once('error',err=>{ log.push(err.message); resolve() }) })
   for (const stream of [app.stdout,app.stderr]) stream.on('data',text=>log.push(String(text)))
   let page,seen
@@ -125,7 +131,7 @@ async function check(file,name,files,ready,then) {
     throw Error([name + ': ' + err.message,JSON.stringify(seen),...(page?.errors || []),log.join('')].join('\n'))
   } finally {
     page?.socket.close()
-    app.kill('SIGKILL')
+    stop(app)
     await gone
     fs.rmSync(home,{recursive:true,force:true,maxRetries:10,retryDelay:200})
   }

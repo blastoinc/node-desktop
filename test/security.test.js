@@ -5,17 +5,20 @@ const {Auth} = require('../src/main/auth')
 const fs = require('node:fs')
 test('rejects untrusted routes and ambiguous parameters',()=>{
   for (const link of ['https://auth/callback','blasto-node://auth.evil/callback','blasto-node://auth/other','blasto-node://user@auth/callback'])
-    assert.equal(callback(link+'?state=x&token=y'),undefined)
-  assert.equal(callback('blasto-node://auth/callback?state=x&token=a&token=b'),undefined)
+    assert.equal(callback(link+'?state=x&code=y'),undefined)
+  assert.equal(callback('blasto-node://auth/callback?state=x&code=a&code=b'),undefined)
+  assert.equal(callback('blasto-node://auth/callback?state=x&code=a&error=access_denied'),undefined)
+  assert.equal(callback('blasto-node://auth/callback?state=x&token=y'),undefined)
 })
 test('state binds a single callback to a profile and expires',()=>{
   const auth = new Auth()
   const profile = {core:'https://example.org'}
   const begin = ()=>new URL(auth.begin(profile)).searchParams.get('state')
-  const link = 'blasto-node://auth/callback?token=y&state='
+  const link = 'blasto-node://auth/callback?code=y&state='
   const state = begin()
   assert.equal(auth.consume(link+'wrong'),undefined)
-  assert.deepEqual(auth.consume(link+state),{profile,token:'y'})
+  const {verifier} = auth.pending
+  assert.deepEqual(auth.consume(link+state),{profile,code:'y',verifier})
   assert.equal(auth.consume(link+state),undefined)
   const expired = begin()
   auth.pending.expires=0
@@ -34,7 +37,7 @@ test('only the latest sign-in attempt can finish',async()=>{
   const main = fs.readFileSync('src/main/index.js','utf8')
   const between = (from,to)=>main.slice(main.indexOf(from) + from.length,main.indexOf(to,main.indexOf(from)))
   const auth = new Auth()
-  const link = ()=>'blasto-node://auth/callback?token=y&state=' + new URL(auth.begin({core:'https://example.org'})).searchParams.get('state')
+  const link = ()=>'blasto-node://auth/callback?code=y&state=' + new URL(auth.begin({core:'https://example.org'})).searchParams.get('state')
   const commands = []
   let stopped = 0
   const stopQr = ()=>{ stopped++ }
