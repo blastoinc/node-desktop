@@ -1,7 +1,7 @@
 # Desktop releases
 
 1. Set the package version and review frozen guides, locale parity and protocol changes. Generate icons with `node scripts/generate-icons.js` and check sources with `node scripts/check-syntax.js`. Include the generated assets in the release commit and merge it to `main`.
-2. Check the verify and package jobs on GitHub Actions. CI packages are always unsigned. Both workflows bundle the app into `dist-app/` and stop before uploading if a package contains source, source maps, tests or specs.
+2. Check the verify and package jobs on GitHub Actions. CI packages are always unsigned. CI also opens each packaged app and keeps pictures of its window as `Window-*` artifacts. Both workflows bundle the app into `dist-app/` and stop before uploading if a package contains source, source maps, tests or specs.
 3. Configure [code signing](CODE_SIGNING.md) once for each platform. Keep certificates, keys and passwords out of source control.
 4. Open **Actions > Desktop release > Run workflow** on `main`.
 

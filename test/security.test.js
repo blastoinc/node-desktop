@@ -27,7 +27,8 @@ test('isolated sandbox and restricted bridge',()=>{
   const preload = fs.readFileSync('src/preload/index.js','utf8')
   assert.match(preload,/contextBridge.exposeInMainWorld/)
   assert.doesNotMatch(preload,/invoke\(action|require\('node:/)
-  assert.match(preload,/data-theme/)
+  // The preload runs before the page has any element, so touching one would stop it before the bridge exists.
+  assert.doesNotMatch(preload,/document\./)
 })
 test('only the latest sign-in attempt can finish',async()=>{
   const main = fs.readFileSync('src/main/index.js','utf8')

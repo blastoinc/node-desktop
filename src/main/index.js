@@ -908,7 +908,8 @@ async function ready() {
     try { shell.openExternal(safeExternalUrl(url)) } catch {}
     return {action:'deny'}
   })
-  win.webContents.on('will-navigate',e=>e.preventDefault())
+  // Only the page's own Try again button may load it once more.
+  win.webContents.on('will-navigate',e=>{ if (e.url !== page) e.preventDefault() })
   win.webContents.session.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   win.on('close',e=>{ if (!quitting) { e.preventDefault(); win.hide() } })
   win.on('focus',()=>{ syncShared().catch(()=>{}) })

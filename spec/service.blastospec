@@ -67,6 +67,10 @@
     "disclosure":"Show the selected role and collapse role choices. Required workspace, providers, model endpoint and storage fields remain visible."
   },
   "dashboard":{"status":"one plain status line"},
+  "startup":{
+    "problem":"An error before the first state is on screen shows a message in English and Spanish and a Try again button that loads the page once more, never an empty window.",
+    "check":"CI opens the packaged app on macOS, Windows and Linux with new settings, with settings from an older version and with a startup error."
+  },
   "theme":{
     "setting":"theme_preference",
     "values":["system","light","dark"],

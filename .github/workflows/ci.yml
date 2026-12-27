@@ -34,6 +34,17 @@ jobs:
         run: npm run build
       - name: Verify that the packages contain compiled output only
         run: node scripts/verify-compiled.js --asar dist
+      - name: Allow the Electron sandbox on Linux
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Open the packaged app and check its window
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/smoke-app.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Window-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: dist/smoke/*.png
       - uses: actions/upload-artifact@v4
         with:
           name: Blasto-Node-${{ matrix.os }}
