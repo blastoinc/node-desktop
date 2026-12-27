@@ -13,7 +13,7 @@ test('admin and setup links stay on trusted hosts',()=>{
   assert.throws(()=>setupChecklistUrl('http://remote.test'))
 })
 test('markdown links open only http, https and mailto',()=>{
-  assert.equal(safeExternalUrl('https://github.com/blastoinc/core-safety'),'https://github.com/blastoinc/core-safety')
+  assert.equal(safeExternalUrl('https://github.com/blastoinc/core'),'https://github.com/blastoinc/core')
   assert.equal(safeExternalUrl('http://localhost:8765/docs'),'http://localhost:8765/docs')
   assert.equal(safeExternalUrl('mailto:support@blasto.dev'),'mailto:support@blasto.dev')
   for (const value of ['javascript:alert(1)','data:text/html,hi','file:///etc/passwd','https://user:pass@example.org','/relative','blasto-node://auth/callback',null])
