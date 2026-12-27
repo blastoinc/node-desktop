@@ -1,5 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const {workerPython} = require('./paths')
 
 function executable(file) {
   try {
@@ -16,8 +17,8 @@ function findWorker(searchPath) {
  * -I ignores Python settings and files of the user and of the job folder. -B never writes into the app,
  * because that would break its signature.
  */
-function bundledWorker(resources = process.resourcesPath) {
-  const file = resources && path.join(resources,'worker/bin/python3.13')
+function bundledWorker(resources) {
+  const file = workerPython(resources)
   return file && executable(file) ? [file,'-I','-B','-m','blasto_node'] : undefined
 }
 // The bundled Python looks for certificates where macOS, Debian and SUSE keep them. Red Hat systems have another place.
