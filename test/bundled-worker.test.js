@@ -88,7 +88,7 @@ test('an installed app uses its own worker and never one on PATH',{skip:windows}
   assert.equal(bundledWorker(undefined),undefined)
   assert.equal(bundledWorker(resources),undefined)
   assert.equal(hostCommand(9876,resources)[0],'blasto-node')
-  const python = install(resources,'#!/bin/sh\necho "$*" > started\nwhile :; do sleep 0.1; done\n')
+  const python = install(resources,'#!/bin/sh\necho "$*" > started\nexec sleep 60\n')
   const flags = ['-I','-B','-m','blasto_node','worker','--control-plane']
   assert.deepEqual(hostCommand(9876,resources).slice(0,7),[python,...flags])
   const bin = path.join(home,'bin')
