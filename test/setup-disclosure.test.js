@@ -9,5 +9,6 @@ test('automatic mode choice does not conceal required worker inputs', () => {
   assert.match(html, /<details id="modeOptions">/)
   assert.match(disclosed, /id="selectedMode"/)
   assert.match(disclosed, /<input id="workspace"/)
-  assert.match(disclosed, /<input id="providers"/)
+  assert.match(disclosed, /<fieldset id="providers"/)
+  assert.match(disclosed, /id="providerChoices"/)
 })

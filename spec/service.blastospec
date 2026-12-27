@@ -67,7 +67,8 @@
     "core":"",
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional. Save the model server that was found before a sign-in registers it, and never replace one the person chose.",
     "hidden":["workerMode","accountToken","nodeJoinToken"],
-    "disclosure":"Show the selected role and collapse role choices. Required workspace, providers, model endpoint and storage fields remain visible."
+    "disclosure":"Show the selected role and collapse role choices. The workspace, providers, model endpoint and storage fields remain visible for their respective roles.",
+    "providers":"For a compute node, show one checkbox per provider and preselect the saved provider IDs. Include previously saved custom IDs among the choices and provide an optional field for additional configured IDs. Require at least one provider and store selected IDs in the existing providers array."
   },
   "dashboard":{"status":"one plain status line"},
   "startup":{
