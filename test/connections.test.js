@@ -74,10 +74,11 @@ test('the worker is found in the usual folders of an app opened from the desktop
   assert.equal(search.split(':')[0],'/usr/bin')
   assert.ok(search.split(':').includes(bin) && !search.includes('relative'))
   fs.mkdirSync(bin,{recursive:true})
+  // The compiler has this name. It is not a worker.
   fs.writeFileSync(path.join(bin,'blasto'),'',{mode:0o755})
-  assert.equal(findWorker(bin),path.join(bin,'blasto'))
+  assert.equal(findWorker(bin),undefined)
   fs.writeFileSync(path.join(bin,'blasto-node'),'',{mode:0o644})
-  assert.equal(findWorker(bin),path.join(bin,'blasto'))
+  assert.equal(findWorker(bin),undefined)
   fs.chmodSync(path.join(bin,'blasto-node'),0o755)
   assert.equal(findWorker(bin),path.join(bin,'blasto-node'))
   assert.equal(findWorker(path.join(home,'none')),undefined)

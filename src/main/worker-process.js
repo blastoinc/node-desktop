@@ -18,9 +18,10 @@ function workerPath(env = process.env,home = homedir()) {
   const usual = [path.join(home,'.local/bin'),'/opt/homebrew/bin','/usr/local/bin',path.join(home,'.bun/bin'),path.join(home,'.npm-global/bin')]
   return [...new Set([...(env.PATH || '/usr/bin:/bin').split(':'),...usual])].filter(path.isAbsolute).join(':')
 }
+// The Blasto compiler is named blasto and has no worker, so only the full name counts.
 function findWorker(searchPath) {
-  for (const name of ['blasto-node','blasto']) for (const dir of searchPath.split(':')) {
-    const file = path.join(dir,name)
+  for (const dir of searchPath.split(':')) {
+    const file = path.join(dir,'blasto-node')
     try {
       fs.accessSync(file,fs.constants.X_OK)
       if (fs.statSync(file).isFile()) return file

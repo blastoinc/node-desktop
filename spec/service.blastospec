@@ -48,7 +48,7 @@
       "setting":"runJobs",
       "default":"On for new compute profiles. Off for profiles saved by older versions.",
       "platforms":["macOS","Linux"],
-      "commands":["blasto-node","blasto"],
+      "command":"blasto-node",
       "arguments":["worker","--control-plane","{core}","--node-id","{node_id}","--execute"],
       "token":"BLASTO_NODE_TOKEN in the environment, never in the arguments",
       "providers":"CORE_PROVIDERS",
