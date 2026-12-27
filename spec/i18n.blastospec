@@ -11,6 +11,7 @@
   "placeholder":"{name}",
   "hardcoded":"The language picker and the startup problem are written in both languages in src/renderer/index.html, because they must work before the catalog loads.",
   "browserSignIn":"Adds no catalog keys. The frozen guides describe it in English and Spanish.",
+  "worker":"runJobsHint, workerMissing and the frozen guides say that the job worker comes with the app. workerMissing asks the person to install Blasto Node again, never to install a command. The guides name Git and the coding tools that jobs still need.",
   "keyParity":true,
   "placeholderParity":true,
   "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",

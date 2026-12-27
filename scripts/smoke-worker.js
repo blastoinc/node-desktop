@@ -9,6 +9,7 @@ const {setTimeout:wait} = require('node:timers/promises')
 const {worker} = require('../src/main/worker-process')
 const {bundledWorker} = require('../src/main/worker-command')
 const TOKEN = 'smoke-token'
+const NODE = 'smoke'
 
 function apps(dist) {
   const mac = [['mac-arm64','arm64'],['mac','x64']].map(([dir,arch])=>
@@ -24,15 +25,15 @@ async function core() {
   const replies = {
     'GET /api/config':()=>({config,config_version:1}),
     'POST /api/nodes/register':()=>({config_version:1}),
-    'POST /api/nodes/smoke/heartbeat':({lease_ids:held})=>({ttl:6,config_version:1,paused:false,lease_ids:held || []}),
-    'POST /api/nodes/smoke/claim':()=>{
+    [`POST /api/nodes/${NODE}/heartbeat`]:({lease_ids:held})=>({ttl:6,config_version:1,paused:false,lease_ids:held || []}),
+    [`POST /api/nodes/${NODE}/claim`]:()=>{
       if (handed) return {task:null}
       handed = true
       return {lease_id:'lease-1',task}
     },
     'POST /api/nodes/secrets':()=>({env:{}}),
     'POST /api/state/checkpoints':()=>({}),
-    'POST /api/nodes/smoke/complete':data=>{ seen.result = data; return {} }
+    [`POST /api/nodes/${NODE}/complete`]:data=>{ seen.result = data; return {} }
   }
   const server = http.createServer(async(req,res)=>{
     let body = ''
@@ -68,7 +69,7 @@ async function check(resources) {
   const before = files(resources)
   const fake = await core()
   const problems = []
-  const executor = worker({core:fake.url,node_id:'smoke',workspace,providers:['codex']},TOKEN,()=>problems.push(executor.problem),
+  const executor = worker({core:fake.url,node_id:NODE,workspace,providers:['codex']},TOKEN,()=>problems.push(executor.problem),
     {HOME:home,PATH:bin + ':/usr/bin:/bin'},resources)
   try {
     executor.start()
