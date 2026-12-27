@@ -74,6 +74,7 @@
 <div class="row"><h1 id="heading"></h1><b id="badge" class="pill"></b></div>
 <p id="warning" data-t="session"></p>
 <p id="statusLine" class="feedback" hidden></p>
+<p id="workerProblem" class="feedback" data-kind="warning" hidden></p>
 <section id="license">
 <h2 data-t="licenseStatus"></h2>
 <p id="licenseCopy"></p>
@@ -102,7 +103,7 @@
 <div class="row"><button id="detect" data-t="detect" class=""></button><button id="probe" data-t="probe" class=""></button></div>
 <p><span data-t="models"></span> · <output id="found" class="pill">-</output></p>
 </div>
-<div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label></div>
+<div id="compute"><label><span data-t="workspace"></span><input id="workspace" type="text" autocomplete="off"></label><button id="folder" data-t="folder" class=""></button><label><span data-t="providers"></span><input id="providers" type="text" autocomplete="off"></label><div id="jobRunner"><label><input type="checkbox" id="runJobs"><span data-t="runJobs"></span></label><p data-t="runJobsHint"></p></div><p id="jobsElsewhere" data-t="jobsElsewhere"></p></div>
 <div id="storage"><label><span data-t="storage"></span><input id="storageDir" type="text" autocomplete="off"></label><button id="storageFolder" data-t="folder" class=""></button></div>
 <p id="setupStatus" class="feedback" hidden></p>
 </section>
@@ -132,6 +133,11 @@
 <div class="row" id="actions"><button id="back" data-t="back" class=""></button><button id="next" data-t="next" class="primary"></button><button id="save" data-t="save" class="primary"></button></div>
 <section id="remove"><p data-t="revokeHint"></p><label><span data-t="account"></span><input id="admin" type="password" autocomplete="off"></label><div class="row"><button id="disconnect" data-t="disconnect" class=""></button><button id="revoke" data-t="revoke" class="danger"></button></div></section>
 <div id="metrics"></div>
+<section id="connections">
+<h2 data-t="connections"></h2><p data-t="connectionsHint"></p>
+<div id="connectionList"></div>
+<button type="button" id="connectVibe" data-t="connectVibe"></button>
+</section>
 <section id="reader"><label><span data-t="search"></span><input id="search" type="search" autocomplete="off"></label><div class="books"><div id="toc"></div><article id="article"></article></div></section>
 <section id="chat"><div id="messages"></div><form><label><span data-t="question"></span><input id="question" type="text" autocomplete="off"></label><button data-t="ask" class="primary"></button></form></section>
 </main>

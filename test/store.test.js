@@ -111,3 +111,69 @@ test('a token can be read for any role without selecting it',t=>{
   assert.equal(new Store(dir,crypto).token('worker'),'local-token')
   assert.equal(reopened.token('worker'),undefined)
 })
+for (const secure of [true,false]) test('several connections keep their own folder, ID and token, secure='+secure,t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const crypto = {isEncryptionAvailable:()=>secure,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
+  const store = new Store(dir,crypto)
+  store.select('worker')
+  store.update({...store.current,core:'https://a.example',workspace:'/a',providers:['claude']},'secret-a')
+  store.data.nodeAccountId = 'https://a.example|ana@example.org'
+  const id = store.current.node_id
+  const key = store.park()
+  assert.deepEqual([store.data.role,store.current.workspace,store.current.core,store.token(),store.data.nodeAccountId],['worker','','',undefined,''])
+  assert.deepEqual(store.current.providers,['claude'])
+  assert.notEqual(store.current.node_id,id)
+  store.update({...store.current,core:'https://b.example',workspace:'/b'},'secret-b')
+  store.pause(key,true)
+  assert.deepEqual(store.connections().map(c=>[c.active,c.paused,c.profile.workspace,c.token]),
+    [[true,false,'/b','secret-b'],[false,true,'/a','secret-a']])
+  assert.doesNotMatch(fs.readFileSync(store.file,'utf8'),/secret-/)
+
+  const reopened = new Store(dir,crypto)
+  assert.deepEqual(reopened.connections().map(({token})=>token),secure ? ['secret-b','secret-a'] : [])
+  assert.equal(reopened.data.parked[key].profiles.worker.node_id === id,secure)
+  reopened.park()
+  reopened.open(reopened.find(owner=>owner === 'https://a.example|ana@example.org'))
+  assert.deepEqual([reopened.current.workspace,reopened.token(),reopened.data.paused],['/a',secure ? 'secret-a' : undefined,true])
+  assert.ok(reopened.find((owner,core)=>!owner && core === 'https://b.example'))
+})
+test('a parked connection shows a role that is registered',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const store = new Store(dir)
+  store.select('worker')
+  store.update({...store.current,core:'http://localhost:8765'},'token')
+  store.select('model_server')
+  store.data.profiles.model_server.core = 'https://a.example'
+  assert.equal(store.core,'http://localhost:8765')
+  const key = store.park()
+  assert.equal(key,'computer|http://localhost:8765')
+  assert.equal(store.data.parked[key].role,'worker')
+})
+test('the local worker can sit beside the connection on screen',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const store = new Store(dir)
+  store.select('worker')
+  store.update({...store.current,core:'https://a.example',workspace:'/a'},'secret-a')
+  const local = {role:'worker',node_id:'local',core:'http://localhost:8765',workspace:'/local',localMode:'host',providers:[]}
+  const key = store.place(local,'secret-local')
+  assert.equal(store.token(),'secret-a')
+  assert.equal(store.place({...local,localMode:'docker'},'secret-new',key),key)
+  assert.deepEqual(store.connections().map(c=>[c.token,c.profile.localMode]),[['secret-a',undefined],['secret-new','docker']])
+  store.remove(key)
+  assert.equal(store.connections().length,1)
+})
+test('nodes saved by an older version do not start running jobs by themselves',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'blasto-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  assert.equal(new Store(dir).data.profiles.worker.runJobs,true)
+  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({
+    language:'en',theme_preference:'system',role:'worker',installed:false,auto:false,
+    profiles:{worker:{role:'worker',node_id:'node-worker',core:'https://core.example',workspace:dir,providers:['local']}},sealed:{}
+  }))
+  const store = new Store(dir)
+  assert.ok(!store.current.runJobs)
+  assert.deepEqual([store.data.parked,store.data.paused],[{},false])
+})

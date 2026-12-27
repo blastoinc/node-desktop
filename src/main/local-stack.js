@@ -23,6 +23,11 @@ function keys(env) {
   return Object.fromEntries(aiKeys.filter(k=>env[k] !== undefined).map(k=>[k,env[k]]))
 }
 
+function systemEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([k])=>
+    /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
+}
+
 function run(file,args,cwd,input='',env=process.env) {
   return new Promise((resolve,reject)=>{
     const child = spawn(file,args,{cwd,env,stdio:['pipe','ignore','ignore'],windowsHide:true,timeout:600000})
@@ -221,10 +226,8 @@ function executor(dir,p,token,onExit) {
     const [file,...args] = docker ? ['docker',...compose,'--profile','worker','run','--rm','--no-deps','--name',name,
       '-v',p.workspace+':/workspace','worker'] : hostCommand(p.localPort || 8765)
     if (docker && process.env.BLASTO_TAG) env.BLASTO_TAG = process.env.BLASTO_TAG
-    const system = Object.fromEntries(Object.entries(process.env).filter(([k])=>
-      /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
     const proc = child = spawn(file,args,{
-      cwd:docker?dir:p.workspace,detached:!docker && process.platform!=='win32',env:{...system,...env},stdio:'ignore',windowsHide:true})
+      cwd:docker?dir:p.workspace,detached:!docker && process.platform!=='win32',env:{...systemEnv(process.env),...env},stdio:'ignore',windowsHide:true})
     const ended = ()=>{
       if (child !== proc) return
       child = null
@@ -236,4 +239,4 @@ function executor(dir,p,token,onExit) {
   }
   return {start,stop}
 }
-module.exports = {config,keys,manifest,stackSettings,savedToken,install,localRequest,executor,hostCommand,caddyfile}
+module.exports = {config,keys,nodeTokens,systemEnv,manifest,stackSettings,savedToken,install,localRequest,executor,hostCommand,caddyfile}

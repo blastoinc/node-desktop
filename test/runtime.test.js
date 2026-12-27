@@ -54,3 +54,13 @@ test('daily free limit stops the node without retrying',async()=>{
   assert.equal(runtime.free.code,'FREE_PREMIUM_LIMIT')
   assert.equal(runtime.timer,undefined)
 })
+test('a worker that renews its own leases keeps running through a network problem',async t=>{
+  for (const [standalone,error,stops] of [[true,'offline',0],[false,'offline',1],[true,'401',1],[true,'403',1]]) {
+    const runtime = new Runtime(()=>{},async()=>({}))
+    t.after(()=>runtime.stop())
+    let stopped = 0
+    await runtime.start({heartbeat:async()=>{ throw Error(error) }},profile,'token',{standalone,start() {},stop() { stopped++ }})
+    assert.equal(stopped,stops,error)
+    assert.equal(runtime.status,'error')
+  }
+})

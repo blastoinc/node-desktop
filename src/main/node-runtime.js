@@ -69,7 +69,9 @@ class Runtime {
         this.push()
       } catch (err) {
         if (generation !== this.generation) return
-        executor?.stop()
+        const refused = ['401','403'].includes(err.message)
+        // A worker that renews its own leases finishes its jobs while Core is out of reach.
+        if (refused || !executor?.standalone) executor?.stop()
         if (err.code === "LICENSE_SUSPENDED") {
           this.lock(err)
           return
@@ -80,7 +82,7 @@ class Runtime {
         }
         this.status = 'error'
         this.push()
-        if (['401','403'].includes(err.message)) return
+        if (refused) return
       }
       if (generation === this.generation) this.timer = setTimeout(tick,delay)
     }

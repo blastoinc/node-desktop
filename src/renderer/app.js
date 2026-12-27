@@ -62,10 +62,17 @@ function fill() {
   for (const key of ['workspace','backend','endpoint','core','providers']) $(key).value = p[key] ?? ''
   if (!$('core').value) $('core').value = data.lastBlastoUrl || ''
   $('storageDir').value = p.storage ?? ''
+  $('runJobs').checked = !!p.runJobs
+  suggestFolder()
   $('auto').checked = data.auto
   $('found').textContent = '-'
   $('admin').value = ''
   if (!$('blastoUrl').value) $('blastoUrl').value = data.lastBlastoUrl || p.core || ''
+}
+// Each connected Vibe starts with a folder of its own.
+function suggestFolder() {
+  if (data.registered || !data.folder) return
+  if (data.profile.role === 'worker' && !$('workspace').value) $('workspace').value = data.folder
 }
 function initials(account) {
   const source = (account?.displayName || account?.email || '?').trim()
@@ -138,7 +145,7 @@ function renderQr() {
 function profile() {
   const list = id=>$(id).value.split(',').map(s=>s.trim()).filter(Boolean)
   return {core:$('core').value.trim(),backend:$('backend').value,endpoint:$('endpoint').value.trim(),
-    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers')}
+    workspace:$('workspace').value,storage:$('storageDir').value,providers:list('providers'),runJobs:$('runJobs').checked}
 }
 function layout() {
   const wizard = view === 'setup', settings = view === 'settings', dash = view === 'dashboard'
@@ -152,6 +159,8 @@ function layout() {
     appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered || data.signedIn),
     save:settings,remove:settings && data.registered,metrics:dash,statusLine:dash || wizard && step===3,
     license:dash || settings,detectedRole:wizard && step===1 && !!data.detectedRole,
+    connections:dash && data.connections.length > 0,
+    jobRunner:data.canRunJobs && !data.profile.localMode,jobsElsewhere:!data.canRunJobs && !data.profile.localMode,
     reader:view==='docs',chat:view==='help',warning:!data.secure
   }
   for (const [id,visible] of Object.entries(sections)) $(id).hidden = !visible
@@ -191,8 +200,47 @@ function live() {
   const kind = STATUS_KIND[data.status] || 'neutral'
   const line = t[data.status] ? t[data.status] + (data.last ? ' · ' + date(data.last) : '') : ''
   feedback('statusLine', line, kind)
+  feedback('workerProblem', t[data.problem], 'warning')
+  renderConnections()
   $('licenseCopy').textContent = t[data.license] || t.licenseUnknown
   if (data.detectedRole) feedback('detectedRole', t[data.detectedRole==='model_server'?'roleDetectedModel':'roleDetectedWorker'], 'info')
+}
+function connectionButton(key,title,fn) {
+  const button = element('button',t[key])
+  button.type = 'button'
+  button.setAttribute('aria-label',t[key] + ' · ' + title)
+  button.onclick = handle(fn)
+  return button
+}
+function connectionRow(connection) {
+  const {key,active,status,place,email,role,folder,problem} = connection
+  const title = [place,email].filter(Boolean).join(' · ')
+  const row = element('div','')
+  row.className = 'connection'
+  const about = element('div','')
+  about.className = 'grow'
+  about.append(element('strong',title),element('small',[t[role],folder].filter(Boolean).join(' · ')))
+  if (problem) about.append(element('small',t[problem]))
+  const pill = element('b',t[status])
+  pill.className = 'pill'
+  pill.dataset.kind = STATUS_KIND[status]
+  row.append(about,pill)
+  if (!active) row.append(connectionButton('openConnection',title,()=>call('openConnection',key)))
+  row.append(status === 'stopped'
+    ? connectionButton('startConnection',title,()=>call('startConnection',key))
+    : connectionButton('pauseConnection',title,()=>call('pauseConnection',key)))
+  row.append(connectionButton('removeConnection',title,()=>{
+    if (confirm(t.confirmRemove.replace('{name}',()=>title))) return call('removeConnection',key)
+  }))
+  return row
+}
+let shownConnections
+function renderConnections() {
+  // Heartbeats publish often. Rebuilding unchanged rows would take the focus off their buttons.
+  const next = JSON.stringify([data.language,data.connections])
+  if (next === shownConnections) return
+  shownConnections = next
+  $('connectionList').replaceChildren(...data.connections.map(connectionRow))
 }
 function navigate(page,number=1) {
   view = page
@@ -241,6 +289,7 @@ function update({data:next,view:page,notice:key}) {
   if (changed || page==='finish' || page==='settings') fill()
   // Login can open setup without changing the node ID. Fill only an empty Core field.
   else if (!$('core').value) $('core').value = data.profile.core || data.lastBlastoUrl || ''
+  suggestFolder()
   if (changed || locale) $('messages').replaceChildren()
   if (page==='profile') navigate(view)
   else if (page==='finish') navigate('setup',3)
@@ -387,6 +436,7 @@ $('accountButton').onclick = event => {
   $('accountButton').setAttribute('aria-expanded', accountMenuOpen ? 'true' : 'false')
 }
 click('addAccount', ()=>{ closeAccountMenu(); return call('addAccount') })
+click('connectVibe', ()=>call('addAccount'))
 click('linkDevice', ()=>{ closeAccountMenu(); return call('startQrLink') })
 click('signOut', ()=>{ closeAccountMenu(); return call('signOutAccount') })
 click('signOutAll', ()=>{ closeAccountMenu(); return call('signOutAll') })
