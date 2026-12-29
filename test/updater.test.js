@@ -24,7 +24,7 @@ const settings = (data = {})=>({data,saved:[],save() { this.saved.push(structure
 test('an update is ready only after macOS has checked its signature',async()=>{
   const {native,updater} = fake(async()=>found())
   let version
-  const ready = download(updater,mac,native,null,limits).then(value=>{ version = value })
+  const ready = download(updater,mac,native,null,limits).then(value=>{ version = value?.version })
   await wait(50)
   assert.equal(version,undefined)
   native.emit('update-downloaded')
@@ -39,7 +39,7 @@ test('a network that comes up late still finds the update',async()=>{
     setTimeout(()=>native.emit('update-downloaded'),20)
     return found()
   })
-  assert.equal(await download(updater,mac,native,null,limits),'2.0.0')
+  assert.equal((await download(updater,mac,native,null,limits))?.version,'2.0.0')
   assert.equal(tries,3)
 })
 test('the current version goes on without an update, an answer, a finished download or a valid signature',async()=>{
