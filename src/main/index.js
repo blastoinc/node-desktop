@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
+const {app,autoUpdater,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
@@ -25,6 +25,7 @@ const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
 const {worker} = require('./worker-process')
+const updates = require('./updater')
 const {fileServer,storageAddress} = require('./file-server')
 const {folderOf,folderTaken,placeName,defaultFolder,overall} = require('./connections')
 const stackDir = path.join(app.getPath('userData'),'local-stack')
@@ -933,6 +934,25 @@ function receive(link) {
   if (result.error) { loginError = true; publish(undefined,'failed'); return }
   command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
+// Only macOS refuses an update that someone else signed, so other systems get new versions by hand.
+async function installUpdate(atLogin) {
+  if (!app.isPackaged || process.platform !== 'darwin') return false
+  const updater = require('electron-updater').autoUpdater
+  const version = await updates.download(updater,autoUpdater)
+  if (!version) return false
+  if (!atLogin) {
+    const t = catalogs[store.data.language]
+    const {response} = await dialog.showMessageBox({message:t.updateReady.replace('{version}',version),detail:t.updateDetail,
+      buttons:[t.updateNow,t.updateLater],defaultId:0,cancelId:1})
+    if (response) return false
+  }
+  const running = publicConnections().some(({status})=>status !== 'stopped')
+  // Someone started a connection during the download. The update waits until the app quits.
+  if (atLogin && running) return false
+  autoUpdater.once('before-quit-for-update',()=>{ quitting = true })
+  updates.install(updater,store,{version,start:atLogin || running,hidden:atLogin},()=>{ app.relaunch(); app.quit() })
+  return true
+}
 async function ready() {
   const language = app.getLocale().startsWith('es') ? 'es':'en'
   store = new Store(app.getPath('userData'),require('electron').safeStorage,language)
@@ -943,7 +963,8 @@ async function ready() {
   if (sessionToken && !anyNodeToken()) await adoptAccount(currentAccount())
   applyNativeTheme()
   app.setAsDefaultProtocolClient('blasto-node')
-  const atLogin = process.argv.includes('--background')
+  const last = updates.resume(store,app.getVersion())
+  const atLogin = process.argv.includes('--background') || last.hidden
   win = new BrowserWindow({width:1150,height:820,minWidth:680,minHeight:600,show:false,
     backgroundColor:canvasColor(appearance()),
     icon:paths.asset('icon-256.png'),
@@ -978,7 +999,11 @@ async function ready() {
   publish()
   if (process.argv.includes('--local-stack')) {
     await command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
-  } else if (atLogin) await command('startAll','login',true)
+    return
+  }
+  // At login nothing runs yet, so an update cannot interrupt a job.
+  if (!last.failed && await installUpdate(atLogin)) return
+  if (atLogin || last.start) await command('startAll','login',true)
 }
 async function syncShared() {
   if (!accounts || syncQueued) return

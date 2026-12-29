@@ -24,7 +24,7 @@ The macOS, Windows and Linux apps carry the `blasto-node` worker from Blasto Cor
 - `scripts/bundle-worker.js` downloads Python and three packages from pinned addresses, checks each SHA-256, adds the worker and leaves only compiled files in `build/worker`.
 - CI and signed builds run one job with the worker inside the packaged app.
 
-To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. The worker updates only with the app.
+To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. The worker updates only with the app, which [updates itself](#automatic-updates) on macOS.
 
 ```sh
 python3.13 scripts/vendor-worker.py ../core
@@ -65,4 +65,14 @@ To go back, run the workflow again with the earlier version. To withdraw a versi
 
 A download is saved under the name of its version, so it matches `SHA256SUMS`. After publishing the first version, list Node as released in `blastoinc/website` ([blasto.dev/download](https://blasto.dev/download/)). That page shows the Linux key fingerprint as a second source.
 
-The app does not check for updates. The `latest*.yml` and `.blockmap` files stay in the internal release and are not uploaded.
+## Automatic updates
+
+On macOS the app looks for a newer version each time it starts, starting with the first version that contains this check. Earlier versions have to be replaced by hand once.
+
+- The app reads `https://downloads.blasto.dev/node-desktop/latest-mac.yml`. **Publish download** writes it last, with each address pointing at the folder of its version. Publishing a version therefore installs it on every Mac at its next start.
+- At login the app installs the update before it starts any connection, so no job is interrupted. If someone opened the app, it asks first. **Later** installs the update when the app quits.
+- macOS refuses an update that is not signed with the same Developer ID. If an install fails, the current version starts again and skips the update until the next start.
+- An app never installs an older version. Publishing an earlier version again stops the update for Macs that do not have it yet. To repair Macs that do, release a fixed version with a higher number.
+- Windows and Linux get new versions by hand. `latest.yml` and `latest-linux.yml` stay in the internal release.
+
+Before publishing the first version with this check, install its signed package on a Mac, then publish the next version and confirm that the app updates at login and that its connections return.

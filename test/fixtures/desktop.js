@@ -8,8 +8,11 @@ const paths = require('../../src/main/paths')
 const home = process.argv[2]
 // Electron creates this folder before the app reads it.
 fs.mkdirSync(path.join(home,'settings'),{recursive:true})
+// With an update waiting, the app has to believe that it is an installed one on macOS.
+const {TEST_UPDATE:version,TEST_VERSION = '0.0.0'} = process.env
+if (version) Object.defineProperty(process,'platform',{value:'darwin'})
 const app = Object.assign(new EventEmitter(),{
-  isPackaged:false,requestSingleInstanceLock:()=>true,getLocale:()=>'en',getVersion:()=>'0.0.0',
+  isPackaged:!!version,requestSingleInstanceLock:()=>true,getLocale:()=>'en',getVersion:()=>TEST_VERSION,
   getPath:name=>name === 'home' ? home : path.join(home,'settings'),
   setAsDefaultProtocolClient() {},whenReady:async()=>{},quit() { app.emit('before-quit'); process.exit() }
 })
@@ -29,7 +32,15 @@ class BrowserWindow extends EventEmitter {
   focus() {}
   hide() {}
 }
-const electron = {app,BrowserWindow,
+const autoUpdater = new EventEmitter()
+const updater = Object.assign(new EventEmitter(),{
+  async checkForUpdates() {
+    setTimeout(()=>autoUpdater.emit('update-downloaded'),50)
+    return {updateInfo:{version},downloadPromise:Promise.resolve([])}
+  },
+  quitAndInstall() { autoUpdater.emit('before-quit-for-update'); app.quit() }
+})
+const electron = {app,autoUpdater,BrowserWindow,
   ipcMain:{handle:(_name,run)=>{ handler = run }},dialog:{},shell:{openExternal:async()=>{}},
   nativeTheme:new EventEmitter(),
   safeStorage:{isEncryptionAvailable:()=>process.env.TEST_KEYCHAIN !== 'false',
@@ -39,7 +50,9 @@ const electron = {app,BrowserWindow,
   nativeImage:{createFromPath:()=>({resize:()=>({})})}
 }
 const load = Module._load
-Module._load = function(name,...rest) { return name === 'electron' ? electron : load.call(this,name,...rest) }
+Module._load = function(name,...rest) {
+  return name === 'electron' ? electron : name === 'electron-updater' ? {autoUpdater:updater} : load.call(this,name,...rest)
+}
 process.on('message',async({id,action,value})=>{
   if (action === 'quit') return app.quit()
   if (action === 'tray') {
