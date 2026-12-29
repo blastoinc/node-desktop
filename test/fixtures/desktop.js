@@ -51,7 +51,7 @@ const electron = {app,autoUpdater,BrowserWindow,
 }
 const load = Module._load
 Module._load = function(name,...rest) {
-  return name === 'electron' ? electron : name === 'electron-updater' ? {autoUpdater:updater} : load.call(this,name,...rest)
+  return name === 'electron' ? electron : name === 'electron-updater' ? {MacUpdater:function() { return updater }} : load.call(this,name,...rest)
 }
 process.on('message',async({id,action,value})=>{
   if (action === 'quit') return app.quit()

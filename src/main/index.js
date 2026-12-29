@@ -1,4 +1,4 @@
-const {app,autoUpdater,BrowserWindow,ipcMain,dialog,shell,nativeTheme} = require('electron')
+const {app,autoUpdater,BrowserWindow,ipcMain,dialog,net,shell,nativeTheme} = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
@@ -934,23 +934,37 @@ function receive(link) {
   if (result.error) { loginError = true; publish(undefined,'failed'); return }
   command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
-// Only macOS refuses an update that someone else signed, so other systems get new versions by hand.
 async function installUpdate(atLogin) {
-  if (!app.isPackaged || process.platform !== 'darwin') return false
-  const updater = require('electron-updater').autoUpdater
-  const version = await updates.download(updater,autoUpdater)
-  if (!version) return false
+  const how = app.isPackaged && await updates.method()
+  if (!how) return false
+  // Nobody is there to answer the system's question for an administrator, so this update waits for an open window.
+  if (atLogin && how.admin) {
+    win.once('show',()=>{ installUpdate(false).catch(()=>{}) })
+    return false
+  }
+  const updater = new (require('electron-updater')[how.updater])()
+  const update = await updates.download(updater,how,autoUpdater,{get:url=>net.fetch(url)})
+  if (!update) return false
+  const {version,file} = update
   if (!atLogin) {
     const t = catalogs[store.data.language]
-    const {response} = await dialog.showMessageBox({message:t.updateReady.replace('{version}',version),detail:t.updateDetail,
-      buttons:[t.updateNow,t.updateLater],defaultId:0,cancelId:1})
-    if (response) return false
+    const {response} = await dialog.showMessageBox({message:t.updateReady.replace('{version}',version),
+      detail:how.admin ? t.updateAdminDetail : t.updateDetail,buttons:[t.updateNow,t.updateLater],defaultId:0,cancelId:1})
+    if (response) {
+      updates.later(app,how,file)
+      return false
+    }
   }
   const running = publicConnections().some(({status})=>status !== 'stopped')
   // Someone started a connection during the download. The update waits until the app quits.
-  if (atLogin && running) return false
+  if (atLogin && running) {
+    updates.later(app,how,file)
+    return false
+  }
+  const next = {version,start:atLogin || running,hidden:atLogin}
+  if (how.file) return updates.restart(app,store,how,file,next)
   autoUpdater.once('before-quit-for-update',()=>{ quitting = true })
-  updates.install(updater,store,{version,start:atLogin || running,hidden:atLogin},()=>{ app.relaunch(); app.quit() })
+  updates.install(updater,store,next,()=>{ app.relaunch(); app.quit() })
   return true
 }
 async function ready() {

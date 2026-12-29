@@ -158,6 +158,7 @@
   "workerStopped": "The worker stopped and will start again. See .blasto-node/worker.log in its folder.",
   "updateReady": "Blasto Node {version} is ready to install.",
   "updateDetail": "Restarting stops any job that runs on this computer. If you choose Later, the update installs when you quit Blasto Node.",
+  "updateAdminDetail": "Restarting stops any job that runs on this computer. Your system first asks for an administrator. If you choose Later, Blasto Node asks again after its next start.",
   "updateNow": "Restart now",
   "updateLater": "Later"
 }

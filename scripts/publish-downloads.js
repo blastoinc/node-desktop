@@ -17,8 +17,8 @@ const latest = version => ({
   'Blasto-Node-linux-x64.deb':`Blasto-Node-${version}-amd64.deb`
 })
 
-// Installed apps on macOS read this file to find an update.
-const feed = 'latest-mac.yml'
+// Installed apps read the file of their system to find an update.
+const feeds = ['latest-mac.yml','latest.yml','latest-linux.yml']
 
 // GitHub's Linux runners include the AWS CLI. R2 accepts it, and a key that reaches only this bucket works
 // only through that interface.
@@ -58,12 +58,12 @@ function checkRelease(dir,version,fingerprint) {
     if (path.basename(name) !== name || createHash('sha256').update(fs.readFileSync(path.join(dir,name))).digest('hex') !== digest)
       throw Error('Checksum differs for ' + name)
   const names = listed.map(([,name])=>name)
-  for (const name of [...Object.values(latest(version)),feed])
+  for (const name of [...Object.values(latest(version)),...feeds])
     if (!names.includes(name)) throw Error('The release has no ' + name)
   return names.filter(name=>!name.endsWith('.yml'))
 }
-// Points the update file at the folder of its version. Installed apps find it next to the version folders.
-function updateFeed(dir,version) {
+// Points an update file at the folder of its version. Installed apps find it next to the version folders.
+function updateFeed(dir,version,feed) {
   const text = fs.readFileSync(path.join(dir,feed),'utf8')
   const files = [...text.matchAll(/^ *- url: (\S+)\s+sha512: (?:>-\s+)?(\S+)/gm)]
   if (!files.length || !text.split('\n').includes('version: ' + version)) throw Error(`${feed} does not describe version ${version}`)
@@ -76,7 +76,7 @@ function updateFeed(dir,version) {
 
 function publish(dir,version,fingerprint,run = aws) {
   const names = checkRelease(dir,version,fingerprint)
-  const update = updateFeed(dir,version)
+  const updates = feeds.map(feed=>[feed,updateFeed(dir,version,feed)])
   const base = `${folder}/v${version}/`
   const existing = published(run,base + 'SHA256SUMS')
   if (existing === null)
@@ -88,11 +88,13 @@ function publish(dir,version,fingerprint,run = aws) {
     // A download keeps the name of its version, which is the name in the checksums.
     put(run,`${folder}/latest/${name}`,path.join(dir,source),'no-cache','--content-disposition',`attachment; filename="${source}"`)
   for (const name of checksums) put(run,`${folder}/latest/${name}`,path.join(dir,name),'no-cache')
-  // This offers the version to installed apps, so it comes last.
+  // These offer the version to installed apps, so they come last.
   const work = fs.mkdtempSync(path.join(os.tmpdir(),'feed-'))
   try {
-    fs.writeFileSync(path.join(work,feed),update)
-    put(run,`${folder}/${feed}`,path.join(work,feed),'no-cache')
+    for (const [feed,update] of updates) {
+      fs.writeFileSync(path.join(work,feed),update)
+      put(run,`${folder}/${feed}`,path.join(work,feed),'no-cache')
+    }
   } finally { fs.rmSync(work,{recursive:true,force:true}) }
 }
 
@@ -108,7 +110,7 @@ async function checkLinks(dir,version,request = fetch) {
     console.log('Available at ' + url)
   }
 }
-module.exports = {latest,publish,checkLinks}
+module.exports = {latest,publish,updateFeed,checkLinks}
 
 if (require.main === module) {
   const [dir,version] = process.argv.slice(2)

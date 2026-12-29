@@ -158,6 +158,7 @@
   "workerStopped": "El proceso de trabajo se detuvo y volverá a iniciarse. Consulte .blasto-node/worker.log en su carpeta.",
   "updateReady": "Blasto Node {version} está listo para instalarse.",
   "updateDetail": "Al reiniciar se detienen las tareas que se ejecutan en este equipo. Si elige Más tarde, la actualización se instala cuando salga de Blasto Node.",
+  "updateAdminDetail": "Al reiniciar se detienen las tareas que se ejecutan en este equipo. Antes, el sistema pide el permiso de un administrador. Si elige Más tarde, Blasto Node vuelve a preguntar después del próximo inicio.",
   "updateNow": "Reiniciar ahora",
   "updateLater": "Más tarde"
 }

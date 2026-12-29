@@ -15,7 +15,7 @@
   "providerSelection":"Localize the checkbox group instructions, the additional providers field and the compute node guide in English and Spanish. Preserve provider names and custom identifiers in both languages.",
   "localStackGuide":"Adds no catalog keys. The frozen guides describe only the parts of the local stack that the app sets up, in English and Spanish.",
   "nodeTypes":"Use changeMode and switchHint to explain concurrent roles. Display each registered type with its localized status in the picker and connection list.",
-  "updatePrompt":"updateReady with {version}, updateDetail, updateNow and updateLater fill the native message that asks before a restart. The service-security guide describes updates in both languages. An update at login shows no message.",
+  "updatePrompt":"updateReady with {version}, updateDetail, updateNow and updateLater fill the native message that asks before a restart. updateAdminDetail replaces updateDetail where the system asks for an administrator. The service-security guide describes updates in both languages. An update at login shows no message.",
   "keyParity":true,
   "placeholderParity":true,
   "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",

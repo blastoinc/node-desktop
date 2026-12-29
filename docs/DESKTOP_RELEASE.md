@@ -67,12 +67,14 @@ A download is saved under the name of its version, so it matches `SHA256SUMS`. A
 
 ## Automatic updates
 
-On macOS the app looks for a newer version each time it starts, starting with the first version that contains this check. Earlier versions have to be replaced by hand once.
+The app looks for a newer version each time it starts, starting with the first version that contains this check. Earlier versions have to be replaced by hand once.
 
-- The app reads `https://downloads.blasto.dev/node-desktop/latest-mac.yml`. **Publish download** writes it last, with each address pointing at the folder of its version. Publishing a version therefore installs it on every Mac at its next start.
+- The app reads `latest-mac.yml`, `latest.yml` (Windows) or `latest-linux.yml` from `https://downloads.blasto.dev/node-desktop/`. **Publish download** writes them last, with each address pointing at the folder of its version. Publishing a version therefore installs it on every computer at its next start.
 - At login the app installs the update before it starts any connection, so no job is interrupted. If someone opened the app, it asks first. **Later** installs the update when the app quits.
-- macOS refuses an update that is not signed with the same Developer ID. If an install fails, the current version starts again and skips the update until the next start.
-- An app never installs an older version. Publishing an earlier version again stops the update for Macs that do not have it yet. To repair Macs that do, release a fixed version with a higher number.
-- Windows and Linux get new versions by hand. `latest.yml` and `latest-linux.yml` stay in the internal release.
+- macOS refuses an update that is not signed with the same Developer ID. On Windows and Linux the app reads `SHA256SUMS` and `SHA256SUMS.asc` from the folder of the version. It accepts a package only when the release key signed the list and the list has that package under the file name of that version. See [the release key](CODE_SIGNING.md#linux).
+- An AppImage is replaced under its current file name, so the name can show an older version. The login service and shortcuts keep working.
+- Windows for all users and the deb package need an administrator. They do not update at login. The app asks when someone opens its window, and then the system asks for permission.
+- If an update cannot be installed, the current version goes on. If the Windows installer itself fails, the app stays closed until its next start and then skips the update once.
+- An app never installs an older version. Publishing an earlier version again stops the update for computers that do not have it yet. To repair computers that do, release a fixed version with a higher number.
 
-Before publishing the first version with this check, install its signed package on a Mac, then publish the next version and confirm that the app updates at login and that its connections return.
+CI updates an installed Windows app and an AppImage from one version to the next with `scripts/smoke-update.js`, and checks that a wrong signature changes nothing. It does not cover macOS, the deb package or Windows for all users. Before publishing the first version with this check, install its signed packages on those systems, then publish the next version and confirm that the app updates and that its connections return.

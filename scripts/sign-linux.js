@@ -3,6 +3,7 @@ const os = require('node:os')
 const path = require('node:path')
 const {execFileSync} = require('node:child_process')
 const check = require('./check-signing')
+const {signed} = require('../src/main/release-signature')
 
 const publicKeyName = 'blasto-release-key.asc'
 
@@ -106,7 +107,9 @@ if (require.main === module) {
   try {
     const [command, dir] = process.argv.slice(2)
     if (command !== 'checksums' || !dir) throw Error('Usage: node scripts/sign-linux.js checksums <dir>')
-    signChecksums(dir)
+    const [sums, signature] = signChecksums(dir)
+    if (!signed(fs.readFileSync(sums), fs.readFileSync(signature,'utf8')))
+      throw Error('Installed apps do not accept this signing key. See docs/CODE_SIGNING.md.')
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

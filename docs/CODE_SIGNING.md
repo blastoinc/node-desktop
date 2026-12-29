@@ -87,7 +87,9 @@ gh secret set LINUX_GPG_FINGERPRINT --repo blastoinc/node-desktop --body FINGERP
 
 Back up the private key and its revocation certificate offline. Extend the key before it expires and update `LINUX_GPG_PRIVATE_KEY` with the new export.
 
-The build exports the public key as `blasto-release-key.asc`. Linux does not check these signatures during installation. Customers verify a download themselves:
+The build exports the public key as `blasto-release-key.asc`. The app carries the same key in `src/main/release-signature.js` and checks `SHA256SUMS.asc` with it before it [updates itself](DESKTOP_RELEASE.md#automatic-updates) on Windows or Linux. Installed apps accept only the key they were built with, and the checksums step of a release fails when the keys differ. Extending the expiry date keeps the key. To move to a new RSA key, first release a version that also accepts the new key and give it time to reach every computer. Installed apps that miss it need a new version by hand.
+
+Linux does not check these signatures during a manual installation. Customers verify a download themselves:
 
 ```sh
 gpg --import blasto-release-key.asc
