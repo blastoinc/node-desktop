@@ -24,7 +24,8 @@ const {PREFERENCES,resolveTheme,canvasColor} = require('./theme')
 const catalogs = {en:require('../shared/locales/en.json'),es:require('../shared/locales/es.json')}
 const page = pathToFileURL(paths.page).href
 const stack = require('./local-stack')
-const {worker} = require('./worker-process')
+const {worker,workerPath} = require('./worker-process')
+const {installedTools} = require('./worker-command')
 const updates = require('./updater')
 const {fileServer,storageAddress} = require('./file-server')
 const {folderOf,folderTaken,placeName,defaultFolder,overall} = require('./connections')
@@ -446,7 +447,7 @@ function state() {
   const current = currentAccount()
   const connections = publicConnections()
   return {connections,overall:connections.length ? overall(connections.map(({status})=>status)) : status,
-    problem:runtime.executor?.problem || '',folder:defaultFolder(app.getPath('home'),store.current.core,otherProfiles()),stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
+    problem:runtime.executor?.problem || '',tools:installedTools(workerPath()),folder:defaultFolder(app.getPath('home'),store.current.core,otherProfiles()),stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
     locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
     claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
     canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,

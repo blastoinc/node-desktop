@@ -86,6 +86,8 @@
   "folder": "Elegir carpeta",
   "providers": "Proveedores",
   "providerHint": "Seleccione al menos un proveedor configurado para esta carpeta de trabajo.",
+  "toolFound": "Encontrada en este equipo",
+  "toolMissing": "No encontrada en este equipo",
   "otherProviders": "Otros proveedores",
   "providerNames": "Identificadores de proveedores adicionales, separados por comas",
   "next": "Continuar",

@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const {overlaps,folderOf,folderTaken,defaultFolder,overall} = require('../src/main/connections')
 const {workerEnv,workerArgs,workerPath} = require('../src/main/worker-process')
-const {findWorker} = require('../src/main/worker-command')
+const {findWorker,installedTools} = require('../src/main/worker-command')
 const {ownsConnection,sameCore} = require('../src/main/account-flow')
 function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'connections-'))
@@ -92,4 +92,24 @@ test('the worker is found in the usual folders of an app opened from the desktop
   fs.chmodSync(path.join(bin,'blasto-node'),0o755)
   assert.equal(findWorker(bin),path.join(bin,'blasto-node'))
   assert.equal(findWorker(path.join(home,'none')),undefined)
+})
+test('a coding tool counts as found where a job would find it',t=>{
+  const home = temp(t)
+  const bin = path.join(home,'.local/bin')
+  fs.mkdirSync(bin,{recursive:true})
+  const end = process.platform === 'win32' ? '.cmd' : ''
+  fs.writeFileSync(path.join(bin,'claude' + end),'',{mode:0o755})
+  fs.writeFileSync(path.join(bin,'gemini' + end),'',{mode:0o755})
+  assert.deepEqual(installedTools([path.join(home,'none'),bin].join(path.delimiter)),{codex:false,claude:true,grok:false,gemini_cli:true})
+})
+test('the Codex command inside the desktop app counts on macOS',{skip:process.platform !== 'darwin'},t=>{
+  const home = temp(t)
+  const bin = path.join(home,'Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS')
+  fs.mkdirSync(bin,{recursive:true})
+  fs.writeFileSync(path.join(bin,'codex'),'',{mode:0o755})
+  const search = workerPath({PATH:'/usr/bin'},home)
+  assert.ok(search.split(':').includes(bin))
+  assert.equal(installedTools(search).codex,true)
+  // A codex command of the person comes first.
+  assert.ok(search.split(':').indexOf(path.join(home,'.local/bin')) < search.split(':').indexOf(bin))
 })

@@ -152,6 +152,8 @@ async function checkProviderChoices(page) {
   const saved = await page.evaluate(`[...document.querySelectorAll('#providerChoices input:checked')].map(input => input.value)`)
   if (!saved.includes('codex') || !saved.includes('Team CLI') || saved.length !== 2)
     throw Error('Missing saved provider choices: ' + JSON.stringify(saved))
+  if (await page.evaluate("document.querySelectorAll('#providerChoices small').length") !== 4)
+    throw Error('Every coding tool must show whether it is on this computer')
   await page.evaluate(`document.querySelectorAll('#providerChoices input:checked').forEach(input => input.click());
     document.getElementById('next').click()`)
   if (!await page.evaluate("document.activeElement === document.querySelector('#providerChoices input')"))

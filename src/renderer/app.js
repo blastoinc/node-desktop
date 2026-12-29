@@ -74,7 +74,8 @@ const providerLabels = new Map([
   ['gemini_cli','Gemini CLI'], ['ollama','Ollama']
 ])
 function fillProviders(saved = []) {
-  const selected = new Set(saved)
+  // A new connection starts with the coding tools on this computer.
+  const selected = new Set(saved.length ? saved : Object.keys(data.tools).filter(name => data.tools[name]))
   const choices = new Set([...providerLabels.keys(), ...selected])
   $('providerChoices').replaceChildren(...Array.from(choices, name => {
     const checkbox = document.createElement('input')
@@ -82,7 +83,9 @@ function fillProviders(saved = []) {
     checkbox.value = name
     checkbox.checked = selected.has(name)
     const label = document.createElement('label')
-    label.append(checkbox, element('span', providerLabels.get(name) || name))
+    const text = element('span', providerLabels.get(name) || name)
+    if (name in data.tools) text.append(element('small', data.tools[name] ? t.toolFound : t.toolMissing))
+    label.append(checkbox, text)
     return label
   }))
   $('providerNames').value = ''
