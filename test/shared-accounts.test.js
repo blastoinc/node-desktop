@@ -123,6 +123,21 @@ test('changes from several apps at once are all kept',async t=>{
   assert.equal(fs.existsSync(file+'.lock'),false)
 })
 
+test('a change is saved when Windows first refuses to replace the file',t=>{
+  const store = new SharedAccounts(path.join(temp(t),'shared-accounts.json'))
+  const system = Object.getOwnPropertyDescriptor(process,'platform')
+  t.after(()=>Object.defineProperty(process,'platform',system))
+  Object.defineProperty(process,'platform',{...system,value:'win32'})
+  const rename = fs.renameSync
+  let refusals = 3
+  t.mock.method(fs,'renameSync',(...args)=>{
+    if (refusals-- > 0) throw Object.assign(Error('refused'),{code:'EPERM'})
+    return rename(...args)
+  })
+  store.upsert({coreUrl:'https://core.example',email:'one@example.org',tokens:{accessToken:'one'}})
+  assert.equal(store.active().email,'one@example.org')
+})
+
 test('a lock left by a stopped app does not block changes',t=>{
   const file = path.join(temp(t),'shared-accounts.json')
   const store = new SharedAccounts(file)
