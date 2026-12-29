@@ -24,7 +24,7 @@ The macOS, Windows and Linux apps carry the `blasto-node` worker from Blasto Cor
 - `scripts/bundle-worker.js` downloads Python and three packages from pinned addresses, checks each SHA-256, adds the worker and leaves only compiled files in `build/worker`.
 - CI and signed builds run one job with the worker inside the packaged app.
 
-To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. The worker updates only with the app.
+To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. The worker updates only with the app, which [updates itself](#automatic-updates) on macOS.
 
 ```sh
 python3.13 scripts/vendor-worker.py ../core
@@ -65,4 +65,16 @@ To go back, run the workflow again with the earlier version. To withdraw a versi
 
 A download is saved under the name of its version, so it matches `SHA256SUMS`. After publishing the first version, list Node as released in `blastoinc/website` ([blasto.dev/download](https://blasto.dev/download/)). That page shows the Linux key fingerprint as a second source.
 
-The app does not check for updates. The `latest*.yml` and `.blockmap` files stay in the internal release and are not uploaded.
+## Automatic updates
+
+The app looks for a newer version each time it starts, starting with the first version that contains this check. Earlier versions have to be replaced by hand once.
+
+- The app reads `latest-mac.yml`, `latest.yml` (Windows) or `latest-linux.yml` from `https://downloads.blasto.dev/node-desktop/`. **Publish download** writes them last, with each address pointing at the folder of its version. Publishing a version therefore installs it on every computer at its next start.
+- At login the app installs the update before it starts any connection, so no job is interrupted. If someone opened the app, it asks first. **Later** installs the update when the app quits.
+- macOS refuses an update that is not signed with the same Developer ID. On Windows and Linux the app reads `SHA256SUMS` and `SHA256SUMS.asc` from the folder of the version. It accepts a package only when the release key signed the list and the list has that package under the file name of that version. See [the release key](CODE_SIGNING.md#linux).
+- An AppImage is replaced under its current file name, so the name can show an older version. The login service and shortcuts keep working.
+- Windows for all users and the deb package need an administrator. They do not update at login. The app asks when someone opens its window, and then the system asks for permission.
+- If an update cannot be installed, the current version goes on. If the Windows installer itself fails, the app stays closed until its next start and then skips the update once.
+- An app never installs an older version. Publishing an earlier version again stops the update for computers that do not have it yet. To repair computers that do, release a fixed version with a higher number.
+
+CI updates an installed Windows app and an AppImage from one version to the next with `scripts/smoke-update.js`, and checks that a wrong signature changes nothing. It does not cover macOS, the deb package or Windows for all users. Before publishing the first version with this check, install its signed packages on those systems, then publish the next version and confirm that the app updates and that its connections return.

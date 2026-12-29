@@ -12,7 +12,7 @@ function esbuild(...args) {
 
 fs.rmSync(path.join(root,'dist-app'),{recursive:true,force:true})
 const node = ['--platform=node','--target=node22','--format=cjs','--external:electron']
-esbuild('src/main/index.js',...node,'--external:electron-updater','--outfile=dist-app/main.js')
+esbuild('src/main/index.js',...node,'--outfile=dist-app/main.js')
 esbuild('src/preload/index.js',...node,'--outfile=dist-app/preload/index.js')
 esbuild('src/renderer/app.js','src/renderer/styles.css','--format=iife','--outdir=dist-app/renderer','--loader:.woff2=copy','--loader:.ttf=copy','--asset-names=fonts/[name]')
 esbuild('src/renderer/markdown.js','--format=iife','--outfile=dist-app/renderer/markdown.js')

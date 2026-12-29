@@ -93,4 +93,4 @@ if (require.main === module) {
     process.exitCode = 1
   }
 }
-module.exports = verify
+module.exports = Object.assign(verify,{readAsar})

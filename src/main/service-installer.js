@@ -2,6 +2,8 @@ const fs = require('node:fs/promises')
 const {join} = require('node:path')
 const {homedir,userInfo} = require('node:os')
 const run = require('node:util').promisify(require('node:child_process').execFile)
+const UNIT = 'blasto-node.service'
+const systemctl = (...args) => run('systemctl',['--user',...args])
 const xml = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function plist(exe,auto) {
   // Keep the GUI independent of launchd so unloading the login item leaves it running.
@@ -73,18 +75,24 @@ async function service(action,auto,exe=process.env.APPIMAGE || process.execPath)
     return
   }
   const dir = join(homedir(),'.config/systemd/user')
-  const name = 'blasto-node.service'
-  const file = join(dir,name)
-  const ctl = (...args) => run('systemctl',['--user',...args])
+  const file = join(dir,UNIT)
   if (action === 'install') {
     await fs.mkdir(dir,{recursive:true})
     await fs.writeFile(file,unit(exe),{mode:0o600})
-    await ctl('daemon-reload')
-    await ctl(auto?'enable':'disable',name)
+    await systemctl('daemon-reload')
+    await systemctl(auto?'enable':'disable',UNIT)
   } else if (remove) {
-    await ctl('disable',name)
+    await systemctl('disable',UNIT)
     await fs.rm(file,{force:true})
-    await ctl('daemon-reload')
-  } else await ctl(action,name)
+    await systemctl('daemon-reload')
+  } else await systemctl(action,UNIT)
 }
-module.exports = {plist,unit,task,service}
+// systemd ends everything that its unit started together with the app, so an app from the login service cannot open its
+// next version itself. Answers false when the app was started another way.
+async function restartUnit(pid=process.pid,ctl=systemctl) {
+  const {stdout} = await ctl('show','--property=MainPID','--value',UNIT)
+  if (Number(stdout) !== pid) return false
+  await ctl('restart','--no-block',UNIT)
+  return true
+}
+module.exports = {plist,unit,task,service,restartUnit}

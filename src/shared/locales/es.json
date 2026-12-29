@@ -155,5 +155,10 @@
   "runJobs": "Ejecutar tareas en este equipo",
   "runJobsHint": "Blasto Node inicia un proceso de trabajo para esta instalación de Vibe con las herramientas donde usted ya inició sesión. La carpeta mantiene sus archivos separados, pero las tareas se ejecutan con su usuario.",
   "workerMissing": "Conectado, pero sin ejecutar tareas. Instale Blasto Node de nuevo para recuperar su proceso de trabajo.",
-  "workerStopped": "El proceso de trabajo se detuvo y volverá a iniciarse. Consulte .blasto-node/worker.log en su carpeta."
+  "workerStopped": "El proceso de trabajo se detuvo y volverá a iniciarse. Consulte .blasto-node/worker.log en su carpeta.",
+  "updateReady": "Blasto Node {version} está listo para instalarse.",
+  "updateDetail": "Al reiniciar se detienen las tareas que se ejecutan en este equipo. Si elige Más tarde, la actualización se instala cuando salga de Blasto Node.",
+  "updateAdminDetail": "Al reiniciar se detienen las tareas que se ejecutan en este equipo. Antes, el sistema pide el permiso de un administrador. Si elige Más tarde, Blasto Node vuelve a preguntar después del próximo inicio.",
+  "updateNow": "Reiniciar ahora",
+  "updateLater": "Más tarde"
 }

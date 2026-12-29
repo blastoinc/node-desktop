@@ -60,8 +60,7 @@ linux:
       arch: [x64]
     - target: deb
       arch: [x64]
+# Installed apps keep the update address they were built with. Never change it.
 publish:
-  provider: github
-  owner: blastoinc
-  repo: node-desktop
-  releaseType: draft
+  provider: generic
+  url: https://downloads.blasto.dev/node-desktop

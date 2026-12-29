@@ -15,6 +15,30 @@ jobs:
       - run: npm test
       - name: Bundle and verify compiled output
         run: node scripts/bundle-app.js && node scripts/verify-compiled.js --dir dist-app
+  update:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Build the app
+        run: node scripts/bundle-app.js && node scripts/bundle-worker.js && npx --no-install electron-builder --dir --publish never
+      - name: Prepare a login session on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfuse2t64
+          sudo loginctl enable-linger "$USER"
+      - name: Update the installed app to a newer version
+        run: ${{ runner.os == 'Linux' && 'XDG_RUNTIME_DIR=/run/user/$(id -u) xvfb-run -a ' || '' }}node scripts/smoke-update.js
   package:
     needs: verify
     strategy:

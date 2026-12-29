@@ -117,6 +117,39 @@ async function connect(app,place,extra={}) {
   return folder
 }
 
+test('an update at login comes before the connections, and the next start brings them back',{skip:!jobs,timeout:90000},async t=>{
+  const home = temp(t)
+  installWorker(home)
+  const a = await core(t,'ana@example.org')
+  const connected = app=>until(async()=>(await app.state()).status === 'connected','the node connects')
+  const quit = async app=>{
+    const ended = app.exited()
+    app.child.send({action:'quit'})
+    await ended
+  }
+  let app = await desktop(home)
+  await app.call('select','worker')
+  await connect(app,a)
+  await quit(app)
+
+  const {beats} = a
+  app = await desktop(home,['--background'],{TEST_VERSION:'1.0.0',TEST_UPDATE:'2.0.0'})
+  await app.exited()
+  assert.equal(a.beats,beats)
+  // macOS opens the new version without arguments.
+  app = await desktop(home,[],{TEST_VERSION:'2.0.0'})
+  await connected(app)
+  await quit(app)
+
+  // An update that did not take is not tried again right away.
+  const next = {TEST_VERSION:'2.0.0',TEST_UPDATE:'3.0.0'}
+  app = await desktop(home,['--background'],next)
+  await app.exited()
+  app = await desktop(home,['--background'],next)
+  await connected(app)
+  assert.equal(a.nodes.size,1)
+})
+
 test('two Vibes run side by side, each with its own folder, token and worker',{skip:!jobs,timeout:90000},async t=>{
   const home = temp(t)
   installWorker(home)
