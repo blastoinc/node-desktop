@@ -84,7 +84,13 @@ function fillProviders(saved = []) {
     checkbox.checked = selected.has(name)
     const label = document.createElement('label')
     const text = element('span', providerLabels.get(name) || name)
-    if (name in data.tools) text.append(element('small', data.tools[name] ? t.toolFound : t.toolMissing))
+    if (name in data.tools) {
+      const key = data.tools[name] ? 'toolFound' : 'toolMissing'
+      const status = element('small', t[key])
+      // A language change updates everything with this attribute and keeps unsaved choices.
+      status.dataset.t = key
+      text.append(status)
+    }
     label.append(checkbox, text)
     return label
   }))

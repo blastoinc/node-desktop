@@ -154,6 +154,14 @@ async function checkProviderChoices(page) {
     throw Error('Missing saved provider choices: ' + JSON.stringify(saved))
   if (await page.evaluate("document.querySelectorAll('#providerChoices small').length") !== 4)
     throw Error('Every coding tool must show whether it is on this computer')
+  const states = "[...document.querySelectorAll('#providerChoices small')].map(small => small.textContent).join()"
+  const spanish = await page.evaluate(states)
+  await page.evaluate(`document.getElementById('language').value = 'en';
+    document.getElementById('language').dispatchEvent(new Event('change'))`)
+  for (let tries = 0; await page.evaluate(states) === spanish; tries++) {
+    if (tries === 50) throw Error('A language change must update the tool status')
+    await new Promise(done=>setTimeout(done,100))
+  }
   await page.evaluate(`document.querySelectorAll('#providerChoices input:checked').forEach(input => input.click());
     document.getElementById('next').click()`)
   if (!await page.evaluate("document.activeElement === document.querySelector('#providerChoices input')"))
