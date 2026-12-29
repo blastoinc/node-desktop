@@ -86,6 +86,8 @@
   "folder": "Choose folder",
   "providers": "Providers",
   "providerHint": "Select at least one provider configured for this workspace.",
+  "toolFound": "Found on this computer",
+  "toolMissing": "Not found on this computer",
   "otherProviders": "Other providers",
   "providerNames": "Additional provider IDs, separated by commas",
   "next": "Continue",

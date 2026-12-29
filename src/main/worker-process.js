@@ -6,6 +6,8 @@ const {keys,nodeTokens,systemEnv} = require('./local-stack')
 const {bundledWorker,certificates,findWorker} = require('./worker-command')
 
 const windows = process.platform === 'win32'
+// The Codex desktop app, now named ChatGPT, keeps its command inside the app.
+const CODEX_APP = 'Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS'
 const NETWORK = /^(HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|LANG|LC_ALL|SHELL)$/i
 
 // macOS and Linux. Closing descriptor 3 stops the worker, also when this app crashes or is killed. The worker first gets
@@ -22,8 +24,10 @@ function workerPath(env = process.env,home = homedir()) {
   const usual = windows ? [...own,path.join(value('APPDATA') || path.join(home,'AppData/Roaming'),'npm'),
     ...['nodejs','Git/cmd'].map(dir=>path.join(value('PROGRAMFILES') || 'C:/Program Files',dir))]
     : [own[0],'/opt/homebrew/bin','/usr/local/bin',own[1],path.join(home,'.npm-global/bin')]
+  const apps = process.platform === 'darwin' ? ['/Applications',path.join(home,'Applications')]
+    .flatMap(dir=>['ChatGPT.app','Codex.app'].map(app=>path.join(dir,app,CODEX_APP))) : []
   const system = windows ? path.join(value('SYSTEMROOT') || 'C:/Windows','System32') : '/usr/bin:/bin'
-  return [...new Set([...(value('PATH') || system).split(path.delimiter),...usual])].filter(path.isAbsolute).join(path.delimiter)
+  return [...new Set([...(value('PATH') || system).split(path.delimiter),...usual,...apps])].filter(path.isAbsolute).join(path.delimiter)
 }
 function workerEnv(p,token,env = process.env,home = homedir()) {
   return {

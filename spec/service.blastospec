@@ -56,6 +56,7 @@
       "calls":["GET /api/config","POST /api/nodes/register","POST /api/nodes/{node_id}/heartbeat","POST /api/nodes/{node_id}/claim","POST /api/nodes/secrets","POST /api/state/checkpoints","GET /api/state/checkpoints/{scope}/latest","POST /api/nodes/{node_id}/complete"],
       "token":"BLASTO_NODE_TOKEN in the environment, never in the arguments",
       "providers":"CORE_PROVIDERS",
+      "tools":"The worker offers a checked coding tool only when its command is in the PATH of the worker. That PATH adds the usual folders for command-line tools and, on macOS, the Codex command inside the ChatGPT desktop app.",
       "log":".blasto-node/worker.log in the workspace",
       "start":"After an accepted heartbeat. A worker that ended starts again with the next one.",
       "stop":"SIGINT, then SIGKILL after 15 seconds. On Windows Desktop closes the stdin of the worker, which then ends within 15 seconds together with every process of its jobs. A worker also stops when Desktop ends without warning. A network error leaves it running."
@@ -70,7 +71,7 @@
     "roleDetection":"Use model_server when a local model server is reachable. Otherwise use worker. File Server Node stays optional. Save the model server that was found before a sign-in registers it, and never replace one the person chose.",
     "hidden":["workerMode","accountToken","nodeJoinToken"],
     "disclosure":"Show role choices and per-role status on the dashboard. Initially collapse choices in setup. The workspace, providers, model endpoint and storage fields remain visible for their respective roles.",
-    "providers":"For a compute node, show one checkbox per provider and preselect the saved provider IDs. Include previously saved custom IDs among the choices and provide an optional field for additional configured IDs. Require at least one provider and store selected IDs in the existing providers array."
+    "providers":"For a compute node, show one checkbox per provider and preselect the saved provider IDs. Without saved IDs, preselect the coding tools found on this computer. Show for codex, claude, grok and gemini_cli whether the worker can find the command. Include previously saved custom IDs among the choices and provide an optional field for additional configured IDs. Require at least one provider and store selected IDs in the existing providers array."
   },
   "dashboard":{"status":"one plain status line"},
   "startup":{
