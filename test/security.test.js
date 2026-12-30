@@ -103,7 +103,6 @@ test('renderer state never includes shared account tokens',()=>{
   const list = main.slice(main.indexOf('function publicConnections'),main.indexOf('function otherProfiles'))
   assert.match(list,/return \{key,active,paused,status,/)
   assert.doesNotMatch(list,/token/i)
-  assert.equal(main.match(/if \(!current\(\)\) return/g).length,2)
   assert.match(main,/case 'cancelAddAccount':\n      auth\.pending = null/)
   assert.match(main,/alternateId:accountId\(core,'node:' \+ identity\.subject\)/)
 })

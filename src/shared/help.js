@@ -14,8 +14,7 @@ async function ask(question,language,client,token) {
         const cited = docs.filter(d=>ids.includes(d.id))
         return {answer:result.answer,citations:cited.length ? cited : context_docs}
       }
-    } catch (err) {
-      if (['LICENSE_SUSPENDED','machine_already_claimed','FREE_PREMIUM_LIMIT'].includes(err.code)) throw err
+    } catch {
       /* Older deployments have no help route. */
     }
   }

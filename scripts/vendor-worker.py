@@ -2,7 +2,7 @@
 
 Usage: python3.13 scripts/vendor-worker.py ../core
 
-Core is a private repository, so builds of this app use this copy and need no access to it.
+Builds of this app use this copy and need no access to the Core repository.
 The copy holds the committed files of the checkout's HEAD. Bytecode works only with the Python
 minor version that made it, which must match the one in scripts/bundle-worker.js.
 """

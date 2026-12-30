@@ -20,10 +20,9 @@ A compute node can run jobs for this Core on macOS, Windows and Linux. Select Ru
 
 Desktop uses the local service definitions from Blasto Core #39.
 
-* Install Docker with Compose v2 on the same machine. Use a trusted local Docker daemon and a trusted PATH. Sign in to Docker Hub beforehand or supply DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to Desktop. Login uses standard input and Docker's credential store.
-* Supply BLASTO_LICENSE_KEY and the trusted issuer’s LICENSE_ED25519_PUBLIC_KEY to Core. Core verifies the Ed25519 license and enforces billing. Never supply a signing key.
-* Reserve port 8765 for Core and 8081 through 8085 for Admin, Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT.
-* Host mode uses the worker that comes with the app. When you start Desktop from source, install the `blasto-node` command on PATH instead. The `blasto` compiler is a separate program and has no worker. Docker mode uses blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
+* Install Docker with Compose v2 on the same machine. Use a trusted local Docker daemon and a trusted PATH. Docker downloads the public images from `ghcr.io/blastoinc`. They need no sign-in and no license key.
+* Reserve port 8765 for Core and 8082 through 8085 for Bots, Pulse, Command Center and Vibe respectively. Override the Core host port with BLASTO_PORT.
+* Host mode uses the worker that comes with the app. When you start Desktop from source, install the `blasto-node` command on PATH instead. The `blasto` compiler is a separate program and has no worker. Docker mode uses ghcr.io/blastoinc/core-worker:latest by default. Never run untrusted jobs with host access.
 
 ## Local credentials
 
@@ -31,7 +30,9 @@ Desktop generates `CORE_SECRET_KEY` and a dedicated `BLASTO_NODE_TOKEN` for node
 
 To pass an API token to Core, set `CORE_API_TOKEN`. If it is empty or unset, Compose uses `FOREMAN_API_TOKEN`. Core receives the selected value under both names for compatibility with older images.
 
-## Start and renew
+If you set `LICENSE_TENANT_ID` for this stack before, keep it. Core names the owner of its data with it. License keys and other license settings from earlier versions have no effect.
+
+## Start
 
 Open Setup, expand Local Docker stack, then start the services. Alternatively launch the desktop executable with `--local-stack`. Core defaults to http://localhost:8765 and Command Center to http://localhost:8084. Both local modes use BLASTO_LOCAL_MODE=true. Select HTTPS or set BLASTO_LOCAL_TLS=true for https://core.localhost on ports 80 and 443. Caddy uses internal TLS. Verify the CA fingerprint before approving system trust. This grants broad trust on the machine. The helper uses macOS Keychain, Windows certutil or Debian-style pkexec and update-ca-certificates. Some browsers require a separate trust import. Disconnect an existing local worker before changing its Core URL. When this computer already works for another Core, the local worker gets a connection of its own and both keep running.
 
@@ -39,6 +40,6 @@ Caddy publishes only on IPv4 loopback. It routes /api/ to Core and opens Command
 
 Desktop starts the worker after a successful authenticated heartbeat. Both modes use the loopback control plane with --node-id local --execute. For this local worker, Desktop stops execution on revocation, heartbeat failure or 45 seconds without refresh.
 
-HTTP 402 with LICENSE_SUSPENDED stops the worker. Open Blasto Admin to manage the license, then check again. Retry setup if registration was interrupted. No volumes or profiles are deleted. Follow the setup checklist in Core. Blasto Node only connects this computer.
+Retry setup if registration was interrupted. No volumes or profiles are deleted. Follow the setup checklist in Core. Blasto Node only connects this computer.
 
-Desktop stores Compose configuration, a private .env containing persistent bootstrap secrets, the workspace and the public CA certificate in local-stack under Electron userData. Protect this directory and Docker volumes. Quit Desktop to stop its worker. To stop services without deleting data, run `docker compose -p blasto-local -f compose.json --profile local-https stop` in that directory. Remove the trusted CA from the operating system when retiring the deployment.
+Desktop stores Compose configuration, a private .env containing persistent bootstrap secrets, the workspace and the public CA certificate in local-stack under Electron userData. Protect this directory and Docker volumes. A stack from an earlier version also ran Blasto Admin. The next start removes its container and keeps its volume. Quit Desktop to stop its worker. To stop services without deleting data, run `docker compose -p blasto-local -f compose.json --profile local-https stop` in that directory. Remove the trusted CA from the operating system when retiring the deployment.

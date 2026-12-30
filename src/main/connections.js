@@ -47,6 +47,6 @@ function defaultFolder(home,core,profiles = []) {
 }
 // One word for the tray when several connections run.
 function overall(statuses) {
-  return ['billingLocked','error','starting','connected'].find(status=>statuses.includes(status)) || 'stopped'
+  return ['error','starting','connected'].find(status=>statuses.includes(status)) || 'stopped'
 }
 module.exports = {overlaps,folderOf,folderTaken,placeName,defaultFolder,overall}

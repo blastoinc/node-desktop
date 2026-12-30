@@ -62,36 +62,15 @@ for (const role of ['worker','model_server','file_server']) test('account to rev
   assert.deepEqual(calls[3],['/api/nodes/n/heartbeat','POST','Bearer join',{cpu_percent:10}])
   assert.deepEqual(calls[4],['/api/nodes/n/revoke','POST','Bearer account',{}])
 })
-test('register sends a machine hash and omits it when the ID is missing', async () => {
-  const hash = 'a'.repeat(64)
-  const bodies = []
-  const request = async (_url, options) => {
-    bodies.push(JSON.parse(options.body))
+test('registration sends nothing that identifies the computer', async () => {
+  let body
+  const c = new CoreClient('https://example.org', async (_url, options) => {
+    body = JSON.parse(options.body)
     return Response.json({ok:true})
-  }
-  const profile = {node_id:'n', role:'worker', providers:['local'], workspace:'/tmp'}
-  await new CoreClient('https://example.org', request, async () => hash).register('join', profile)
-  await new CoreClient('https://example.org', request, async () => null).register('join', profile)
-  await new CoreClient('https://example.org', request, async () => 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890').register('join', profile)
-  assert.equal(bodies[0].machine_hash, hash)
-  assert.equal(bodies[1].machine_hash, undefined)
-  assert.equal(bodies[2].machine_hash, undefined)
-  assert.equal(JSON.stringify(bodies).includes('A1B2C3D4'), false)
-})
-test('license status is optional and keeps a paused license', async () => {
-  const active = new CoreClient('https://example.org', async url => {
-    assert.equal(new URL(url).pathname, '/api/license/status')
-    return Response.json({valid:true,status:'active',mode:'online'})
   })
-  assert.deepEqual(await active.licenseStatus('node'), {valid:true,status:'active',mode:'online'})
-  const missing = new CoreClient('https://example.org', async () => new Response('', {status:404}))
-  assert.equal(await missing.licenseStatus('node'), null)
-  const paused = new CoreClient('https://example.org', async () =>
-    Response.json({error:{code:'LICENSE_SUSPENDED',renewUrl:'https://billing.example/pay'}}, {status:402}))
-  await assert.rejects(paused.licenseStatus('node'), err => err.code === 'LICENSE_SUSPENDED')
-  const unpaid = new CoreClient('https://example.org', async () =>
-    Response.json({valid:false,status:'suspended_unpaid',mode:'online'}))
-  assert.deepEqual(await unpaid.licenseStatus('node'), {valid:false,status:'suspended_unpaid',mode:'online'})
+  await c.register('join', {node_id:'n', role:'worker', providers:['local'], workspace:'/tmp'})
+  assert.deepEqual(Object.keys(body).sort(), ['capabilities','labels','max_concurrency','node_id','providers','role','workspace'])
+  assert.deepEqual(Object.keys(body.capabilities).sort(), ['arch','max_concurrency','os'])
 })
 test('QR create and status use the canonical v1 routes', async () => {
   const calls = []
@@ -147,15 +126,12 @@ test('exchanges a browser sign-in code for a Core session', async () => {
   const refused = new CoreClient('https://core.example.org', async () => Response.json({error:'invalid_grant'}, {status:400}))
   await assert.rejects(refused.exchangeCode('one','two'), /400/)
 })
-test('maps claimed machine and daily free limit errors', async () => {
-  const claimed = new CoreClient('https://example.org', async () =>
-    Response.json({error:{code:'machine_already_claimed', upgradeUrl:'https://blasto.dev/plans?plan=pro'}}, {status:409}))
-  await assert.rejects(claimed.register('join', {node_id:'n', role:'worker', providers:[], workspace:'/tmp'}),
-    err => err.code === 'machine_already_claimed' && err.message === 'machineClaimed' && err.upgradeUrl === 'https://blasto.dev/plans?plan=pro')
-  const limited = new CoreClient('https://example.org', async () =>
-    Response.json({code:'FREE_PREMIUM_LIMIT'}, {status:402}))
-  await assert.rejects(limited.heartbeat('join', 'n', {cpu_percent:1}),
-    err => err.code === 'FREE_PREMIUM_LIMIT' && err.message === 'freeLimit')
+test('an older Core that refuses work for its license is an ordinary error', async () => {
+  for (const [status, answer] of [[402, {error:{code:'LICENSE_SUSPENDED',renewUrl:'https://billing.example/pay'}}],
+    [402, {code:'FREE_PREMIUM_LIMIT'}], [409, {error:{code:'machine_already_claimed'}}]]) {
+    const c = new CoreClient('https://example.org', async () => Response.json(answer, {status}))
+    await assert.rejects(c.heartbeat('join', 'n', {cpu_percent:1}), {message:String(status)})
+  }
 })
 test('cookie sessions name Core as their origin', async () => {
   const origins = []

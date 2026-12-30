@@ -6,8 +6,7 @@ const path = require('node:path')
 const {createHash,generateKeyPairSync} = require('node:crypto')
 const {EventEmitter} = require('node:events')
 const {setTimeout:wait} = require('node:timers/promises')
-const yaml = require('yaml')
-const {method,download,install,restart,later,resume,WINDOWS_ID} = require('../src/main/updater')
+const {method,download,install,restart,later,resume,WINDOWS_ID,HEADERS} = require('../src/main/updater')
 const {signed} = require('../src/main/release-signature')
 const {sign} = require('../scripts/smoke-update')
 
@@ -42,18 +41,32 @@ test('a network that comes up late still finds the update',async()=>{
   assert.equal((await download(updater,mac,native,null,limits))?.version,'2.0.0')
   assert.equal(tries,3)
 })
-test('the current version goes on without an update, an answer, a finished download or a valid signature',async()=>{
-  const never = new Promise(()=>{})
-  for (const check of [async()=>null,async()=>({updateInfo:{version:'1.0.0'}}),async()=>{ throw Error('404') },()=>never,
-    async()=>found(never),async()=>found(Promise.reject(Error('checksum'))),async()=>found()]) {
+test('every request carries the same ID for everyone, so it identifies nobody',async()=>{
+  let sent
+  const {native,updater} = fake(async()=>{ sent = updater.requestHeaders; return null })
+  await download(updater,mac,native,null,limits)
+  // electron-updater sets this header itself, with a random ID of the installation. A header set here replaces it.
+  assert.deepEqual(sent,{'x-user-staging-id':'00000000-0000-0000-0000-000000000000'})
+  assert.equal(sent,HEADERS)
+})
+test('the newest version has nothing to install',async()=>{
+  for (const check of [async()=>null,async()=>({updateInfo:{version:'1.0.0'}})]) {
     const {native,updater} = fake(check)
-    assert.equal(await download(updater,mac,native,null,{...limits,check:60,download:60}),null)
+    assert.equal(await download(updater,mac,native,null,limits),null)
+  }
+})
+test('no answer, an unfinished download and an invalid signature are failures, not an update',async()=>{
+  const never = new Promise(()=>{})
+  for (const check of [async()=>{ throw Error('404') },()=>never,async()=>found(never),
+    async()=>found(Promise.reject(Error('checksum'))),async()=>found()]) {
+    const {native,updater} = fake(check)
+    await assert.rejects(download(updater,mac,native,null,{...limits,check:60,download:60}))
   }
   const {native,updater} = fake(async()=>{
     setTimeout(()=>updater.emit('error',Error('Code signature did not pass validation')),20)
     return found()
   })
-  assert.equal(await download(updater,mac,native,null,{...limits,download:5000}),null)
+  await assert.rejects(download(updater,mac,native,null,{...limits,download:5000}),/Code signature/)
 })
 test('the new version learns once what to start again',()=>{
   const {updater} = fake()
@@ -99,7 +112,7 @@ function offer(t,how,{list = line('new','Blasto-Node-2.0.0-' + how.file),signer 
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
   const file = path.join(dir,'pending'), asked = []
   fs.writeFileSync(file,'new')
-  fs.writeFileSync(path.join(dir,'app-update.yml'),'provider: generic\nurl: https://downloads.example/node\n')
+  fs.writeFileSync(path.join(dir,'app-update.yml'),'provider: github\nowner: blastoinc\nrepo: node-desktop\nupdaterCacheDirName: node-desktop-updater\n')
   const files = {SHA256SUMS:list,'SHA256SUMS.asc':sign(list,signer)}
   const get = async url=>{ asked.push(url); return new Response(files[url.split('/').at(-1)],{status}) }
   const {updater,native} = fake(async()=>found(Promise.resolve([file])))
@@ -109,13 +122,13 @@ const windows = {updater:'NsisUpdater',file:'x64.exe',admin:false}
 test('Windows and Linux accept only the package that the signed list names for that version',async t=>{
   const good = offer(t,windows)
   assert.deepEqual(await good.start(),{version:'2.0.0',file:good.file})
-  assert.deepEqual(good.asked,['SHA256SUMS','SHA256SUMS.asc'].map(name=>'https://downloads.example/node/v2.0.0/' + name))
+  assert.deepEqual(good.asked,['SHA256SUMS','SHA256SUMS.asc'].map(name=>'https://github.com/blastoinc/node-desktop/releases/download/v2.0.0/' + name))
   // The updater would install the file on quit without this check.
   assert.equal(good.updater.autoInstallOnAppQuit,false)
   for (const bad of [{signer:other},{status:404},{list:line('changed','Blasto-Node-2.0.0-x64.exe')},
     // An older package with a genuine signature, and the package of another system.
     {list:line('new','Blasto-Node-1.0.0-x64.exe')},{list:line('new','Blasto-Node-2.0.0-amd64.deb')}])
-    assert.equal(await offer(t,windows,bad).start(),null)
+    await assert.rejects(offer(t,windows,bad).start(),/Unsigned update|No SHA256SUMS/)
 })
 test('an AppImage keeps its name and stays as it is without a valid signature',async t=>{
   for (const [signer,text] of [[privateKey,'new'],[other,'old']]) {
@@ -123,7 +136,8 @@ test('an AppImage keeps its name and stays as it is without a valid signature',a
     const {dir,start} = offer(t,how,{signer})
     how.appImage = path.join(dir,'Blasto-Node-1.0.0-x86_64.AppImage')
     fs.writeFileSync(how.appImage,'old')
-    assert.equal((await start())?.version,text === 'new' ? '2.0.0' : undefined)
+    if (text === 'new') assert.equal((await start()).version,'2.0.0')
+    else await assert.rejects(start(),/Unsigned update/)
     assert.equal(fs.readFileSync(how.appImage,'utf8'),text)
     assert.equal(fs.existsSync(how.appImage + '.new'),false)
     if (text === 'new' && process.platform !== 'win32') assert.equal(fs.statSync(how.appImage).mode & 0o777,0o755)
@@ -197,16 +211,32 @@ test('Later installs on quit only where nobody has to allow it',()=>{
     assert.deepEqual(calls,expected)
   }
 })
-test('installed apps ask the address that the publish workflow writes',()=>{
+test('a second check replaces the version that waited, so quitting starts one installer',async()=>{
+  const {app,calls,tools} = system()
+  later(app,windows,'first',tools.start)
+  later(app,windows,'second',tools.start)
+  app.emit('quit')
+  assert.deepEqual(calls,['second --updated /S'])
+
+  const now = system()
+  later(now.app,windows,'waiting',now.tools.start)
+  assert.equal(await restart(now.app,settings(),windows,'new',update,now.tools),true)
+  now.app.emit('quit')
+  assert.deepEqual(now.calls,['new --updated /S --force-run','quit'])
+})
+test('installed apps ask the GitHub releases that the publish workflow marks as latest',()=>{
+  const yaml = require('yaml')
   const {publish} = yaml.parse(fs.readFileSync('electron-builder.yml','utf8'))
   const {updates,downloads} = JSON.parse(fs.readFileSync('spec/service.blastospec','utf8')).distribution
-  assert.deepEqual(publish,{provider:'generic',url:'https://downloads.blasto.dev/node-desktop'})
-  assert.deepEqual(updates.feeds,['latest-mac.yml','latest.yml','latest-linux.yml'].map(name=>publish.url + '/' + name))
-  assert.equal(downloads.address,publish.url + '/')
+  assert.deepEqual(publish,{provider:'github',owner:'blastoinc',repo:'node-desktop'})
+  assert.deepEqual(updates.feeds,['latest-mac.yml','latest.yml','latest-linux.yml'])
+  assert.deepEqual(updates.requestId,HEADERS)
+  assert.equal(downloads.address,`https://github.com/${publish.owner}/${publish.repo}/releases/latest/download/`)
   // Packages carry no node_modules, so the updater has to be inside the bundle.
   assert.doesNotMatch(fs.readFileSync('scripts/bundle-app.js','utf8'),/external:electron-updater/)
 })
 test('the app looks for its Windows installation where the installer registers it',()=>{
+  const yaml = require('yaml')
   const {UUID} = require('builder-util-runtime')
   const {appId,nsis} = yaml.parse(fs.readFileSync('electron-builder.yml','utf8'))
   assert.equal(nsis.guid,undefined)

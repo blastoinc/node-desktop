@@ -32,12 +32,10 @@ function systemEnv(env) {
     WINDOWS_ENV.test(k) || /^(PATH|HOME|USER|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|TMPDIR|XDG_CONFIG_HOME|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|DOCKER_CONFIG)$/i.test(k)))
 }
 
-function run(file,args,cwd,input='',env=process.env) {
+function run(file,args,cwd,env=process.env) {
   return new Promise((resolve,reject)=>{
-    const child = spawn(file,args,{cwd,env,stdio:['pipe','ignore','ignore'],windowsHide:true,timeout:600000})
+    const child = spawn(file,args,{cwd,env,stdio:'ignore',windowsHide:true,timeout:600000})
     child.on('error',reject)
-    child.stdin.on('error',()=>{})
-    child.stdin.end(input)
     child.on('close',code=>code===0 ? resolve() : reject(Error('stackFailed')))
   })
 }
@@ -51,20 +49,19 @@ const hostCommand = (port,resources)=>[...bundledWorker(resources) || ['blasto-n
 const nodeTokens = token=>({BLASTO_NODE_TOKEN:token,FOREMAN_NODE_TOKEN:token})
 
 function manifest({tls,core,worker,port}) {
-  const image = name=>'blastoinc/'+name+':${BLASTO_TAG:-latest}'
+  const image = name=>'ghcr.io/blastoinc/'+name+':${BLASTO_TAG:-latest}'
   const pass = names=>Object.fromEntries(names.map(k=>[k,'${'+k+':-}']))
   const secretKey = '${CORE_SECRET_KEY:?Missing local secret}'
   const apiToken = '${CORE_API_TOKEN:-${FOREMAN_API_TOKEN:-}}'
   const tokens = nodeTokens('${BLASTO_NODE_TOKEN:-}')
-  const common = {BLASTO_LOCAL_MODE:'true',ADMIN_PUBLIC_URL:'${ADMIN_PUBLIC_URL:-https://admin.blasto.dev}'}
   const domain = tls?'core.localhost':'localhost'
   const services = {
     core:{image:image('core'),ports:['127.0.0.1:'+port+':8765'],environment:{
-      ...common,BLASTO_PUBLIC_URL:core,BLASTO_ENABLE_LOCAL_WORKER:String(worker),
+      BLASTO_LOCAL_MODE:'true',BLASTO_PUBLIC_URL:core,BLASTO_ENABLE_LOCAL_WORKER:String(worker),
       CORE_SECRET_KEY:secretKey,FOREMAN_SECRET_KEY:secretKey,
       CORE_API_TOKEN:apiToken,FOREMAN_API_TOKEN:apiToken,...tokens,
-      LICENSE_OFFLINE_GRACE_HOURS:'${LICENSE_OFFLINE_GRACE_HOURS:-72}',
-      ...pass(['BLASTO_LICENSE_KEY','LICENSE_ED25519_PUBLIC_KEY','LICENSE_TENANT_ID'])
+      // Core still names the owner of its data with this setting.
+      ...pass(['LICENSE_TENANT_ID'])
     }},
     worker:{image:image('core-worker'),profiles:['worker'],network_mode:'service:core',depends_on:['core'],
       command:workerCommand(8765),environment:{BLASTO_LOCAL_MODE:'true',...tokens,...pass(aiKeys)}},
@@ -73,10 +70,10 @@ function manifest({tls,core,worker,port}) {
     postgres:{image:'postgres:17',profiles:['postgres'],environment:pass(['POSTGRES_PASSWORD'])},
     minio:{image:'minio/minio',profiles:['minio'],command:'server /data',environment:pass(['MINIO_ROOT_PASSWORD'])}
   }
-  const apps = ['admin','bots','pulse','command-center','vibe']
+  const apps = ['bots','pulse','command-center','vibe']
   apps.forEach((name,i)=>{
-    services[name] = {image:image(name),depends_on:['core'],ports:['127.0.0.1:'+(8081+i)+':8080'],
-      environment:{...common,PORT:'8080',CORE_URL:'http://core:8765',CORE_PUBLIC_URL:core,BLASTO_DOMAIN:domain}}
+    services[name] = {image:image(name),depends_on:['core'],ports:['127.0.0.1:'+(8082+i)+':8080'],
+      environment:{BLASTO_LOCAL_MODE:'true',PORT:'8080',CORE_URL:'http://core:8765',CORE_PUBLIC_URL:core,BLASTO_DOMAIN:domain}}
   })
   const volumes = {}
   for (const [name,service] of Object.entries(services)) {
@@ -180,19 +177,17 @@ async function install(dir,c,confirm) {
   }
   fs.writeFileSync(path.join(dir,'compose.json'),JSON.stringify(manifest(c),null,2))
   fs.writeFileSync(path.join(dir,'Caddyfile'),caddyfile())
-  const {DOCKERHUB_USERNAME:user,DOCKERHUB_TOKEN:password} = process.env
-  if (user && password) await run('docker',['login','--username',user,'--password-stdin'],dir,password+'\n')
   const env = {...process.env,COMPOSE_PROFILES:'',...nodeTokens(token)}
   delete env.CORE_SECRET_KEY
   delete env.FOREMAN_SECRET_KEY
-  await run('docker',[...compose,'--profile','worker','--profile','public','stop','worker','caddy'],dir,'',env)
-  await run('docker',[...compose,...(c.tls?['--profile','local-https']:[]),'up','-d','--wait','--remove-orphans'],dir,'',env)
+  await run('docker',[...compose,'--profile','worker','--profile','public','stop','worker','caddy'],dir,env)
+  await run('docker',[...compose,...(c.tls?['--profile','local-https']:[]),'up','-d','--wait','--remove-orphans'],dir,env)
   if (c.tls) await trust(dir,confirm)
   const client = new CoreClient(c.core,localRequest.bind(null,dir))
   for (let i=0;i<60;i++) {
     try { await client.discover(); return {client,token} }
     catch (err) {
-      if (['LICENSE_SUSPENDED','machine_already_claimed','FREE_PREMIUM_LIMIT'].includes(err.code) || i===59) throw err
+      if (i===59) throw err
       await wait(1000)
     }
   }

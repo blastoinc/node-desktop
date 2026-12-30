@@ -10,6 +10,10 @@ const {restartUnit} = require('./service-installer')
 const LIMITS = {check:30000,pause:5000,download:300000,restart:60000}
 // The Windows installer keeps its entry in the registry under this ID, which electron-builder makes from the appId.
 const WINDOWS_ID = 'e9b932f0-5cf4-51c9-b8ac-31a4871a5ff4'
+const DOWNLOADS = 'https://github.com/blastoinc/node-desktop/releases/latest'
+// electron-updater adds a random ID of the installation to every request unless this header is set. The same value for
+// everyone identifies nobody.
+const HEADERS = {'x-user-staging-id':'00000000-0000-0000-0000-000000000000'}
 const [PKEXEC,APT] = ['/usr/bin/pkexec','/usr/bin/apt-get']
 // Waits until this app has ended, so that both versions never use the settings at the same time.
 const AFTER = 'while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@"'
@@ -61,9 +65,10 @@ async function check(updater,{check:ms,pause}) {
  * package cannot pass as a new version.
  */
 async function verify(file,version,end,{get,key,resources = process.resourcesPath}) {
-  const [,address] = fs.readFileSync(path.join(resources,'app-update.yml'),'utf8').match(/^url: (\S+)$/m)
+  const {protocol = 'https',host = 'github.com',owner,repo} = Object.fromEntries(
+    [...fs.readFileSync(path.join(resources,'app-update.yml'),'utf8').matchAll(/^(\w+): (\S+)$/gm)].map(([,name,value])=>[name,value]))
   const [sums,signature] = await Promise.all(['SHA256SUMS','SHA256SUMS.asc'].map(async name=>{
-    const answer = await get(`${address}/v${version}/${name}`)
+    const answer = await get(`${protocol}://${host}/${owner}/${repo}/releases/download/v${version}/${name}`)
     if (!answer.ok) throw Error('No ' + name)
     return Buffer.from(await answer.arrayBuffer())
   }))
@@ -86,30 +91,30 @@ async function replace(file,appImage) {
   }
 }
 /**
- * Downloads a newer version and checks its signature. Answers its number and file, or null when there is nothing to
- * install now. A download that takes longer goes on for the next start. An AppImage is already replaced at this point.
+ * Downloads a newer version and checks its signature. Answers its number and file, or null when this is the newest one.
+ * Fails when GitHub cannot be reached or the package is not genuine. A download that takes longer goes on for the next
+ * start. An AppImage is already replaced at this point.
  */
 async function download(updater,how,native,release,limits = LIMITS) {
   // Only macOS checks the signature before it installs an update on quit.
   updater.autoInstallOnAppQuit = !how.file
+  updater.requestHeaders = HEADERS
   updater.allowPrerelease = false
   updater.allowDowngrade = false
   // Without a listener an error event would end the app.
   updater.on('error',()=>{})
-  try {
-    const found = await check(updater,limits)
-    if (!found?.downloadPromise) return null
-    const {version} = found.updateInfo
-    const accepted = how.file ? found.downloadPromise.then(async([file])=>{
-      await verify(file,version,how.file,release)
-      if (how.appImage) await replace(file,how.appImage)
-    }) : new Promise((resolve,reject)=>{
-      native.once('update-downloaded',resolve)
-      updater.once('error',reject)
-    })
-    const [[file]] = await limit(Promise.all([found.downloadPromise,accepted]),limits.download)
-    return {version,file}
-  } catch { return null }
+  const found = await check(updater,limits)
+  if (!found?.downloadPromise) return null
+  const {version} = found.updateInfo
+  const accepted = how.file ? found.downloadPromise.then(async([file])=>{
+    await verify(file,version,how.file,release)
+    if (how.appImage) await replace(file,how.appImage)
+  }) : new Promise((resolve,reject)=>{
+    native.once('update-downloaded',resolve)
+    updater.once('error',reject)
+  })
+  const [[file]] = await limit(Promise.all([found.downloadPromise,accepted]),limits.download)
+  return {version,file}
 }
 /** Restarts into the version that macOS downloaded. If that fails, `again` has to start the current version once more. */
 function install(updater,store,update,again,ms = LIMITS.restart) {
@@ -146,6 +151,7 @@ function elevate(file,query) {
 async function restart(app,store,how,file,update,{query = run,start = spawn,unit = restartUnit} = {}) {
   store.data.update = update
   store.save()
+  later(app)
   try {
     if (how.updater === 'NsisUpdater') {
       // The installer waits for the app to quit and opens the new version.
@@ -163,9 +169,15 @@ async function restart(app,store,how,file,update,{query = run,start = spawn,unit
   app.quit()
   return true
 }
-/** Installs a checked version when the app quits. Only Windows needs this, and only without an administrator. */
+let waiting
+/**
+ * Installs a checked version when the app quits. Only Windows needs this, and only without an administrator. It replaces
+ * the version that waited before, so quitting never starts two installers.
+ */
 function later(app,how,file,start = spawn) {
-  if (how.updater === 'NsisUpdater' && !how.admin) app.once('quit',()=>{ launch(file,['--updated','/S'],start).catch(()=>{}) })
+  if (waiting) app.off('quit',waiting)
+  waiting = how?.updater === 'NsisUpdater' && !how.admin ? ()=>{ launch(file,['--updated','/S'],start).catch(()=>{}) } : null
+  if (waiting) app.once('quit',waiting)
 }
 /**
  * Reads what the last install left behind. The new version opens without the arguments of the old one, so this tells it
@@ -179,4 +191,4 @@ function resume(store,current) {
   store.save()
   return {start:!!update.start,hidden:!!update.hidden,failed:update.version !== current}
 }
-module.exports = {method,download,install,restart,later,resume,WINDOWS_ID}
+module.exports = {method,download,install,restart,later,resume,WINDOWS_ID,DOWNLOADS,HEADERS}

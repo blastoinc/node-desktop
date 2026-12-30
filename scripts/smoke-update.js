@@ -10,7 +10,7 @@ const {execFileSync,spawn} = require('node:child_process')
 const {setTimeout:wait} = require('node:timers/promises')
 const {RELEASE_KEY} = require('../src/main/release-signature')
 const {service} = require('../src/main/service-installer')
-const {updateFeed} = require('./publish-downloads')
+const {HEADERS} = require('../src/main/updater')
 const {readAsar} = require('./verify-compiled')
 const {version} = require('../package.json')
 const newer = version.replace(/^\d/,'9')
@@ -42,23 +42,25 @@ function change(from,to) {
 }
 function build(dir,number,address) {
   const options = [windows ? '--win' : '--linux',windows ? 'nsis' : 'AppImage','--prepackaged',path.relative('.',unpacked),
-    '--publish','never','-c.compression=store','-c.extraMetadata.version=' + number,'-c.publish.url=' + address,
-    '-c.directories.output=' + dir]
+    '--publish','never','-c.compression=store','-c.extraMetadata.version=' + number,'-c.publish.protocol=http',
+    '-c.publish.host=' + address,'-c.directories.output=' + dir]
   execFileSync(windows ? 'npx.cmd' : 'npx',['--no-install','electron-builder',...options],{stdio:'inherit',shell:windows})
   return path.resolve(dir,`Blasto-Node-${number}-${windows ? 'x64.exe' : 'x86_64.AppImage'}`)
 }
-// Offers files like downloads.blasto.dev does.
+// Offers files like GitHub Releases does.
 async function site() {
-  const seen = {files:new Map(),asked:[]}
+  const seen = {files:new Map(),asked:[],ids:new Set()}
   const server = http.createServer((req,res)=>{
     const name = req.url.split('?')[0]
     const body = seen.files.get(name)
     seen.asked.push(name)
+    // The check of the signature sends no ID at all.
+    seen.ids.add(req.headers['x-user-staging-id'] ?? HEADERS['x-user-staging-id'])
     res.writeHead(body ? 200 : 404,body ? {'Content-Length':body.length} : {})
     res.end(body)
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-  return Object.assign(seen,{address:'http://127.0.0.1:' + server.address().port,close(){ server.closeAllConnections(); server.close() }})
+  return Object.assign(seen,{address:'127.0.0.1:' + server.address().port,close(){ server.closeAllConnections(); server.close() }})
 }
 
 // The main processes of the app, without its helpers, and the version each one runs.
@@ -107,14 +109,18 @@ async function main() {
   const right = keys(), wrong = keys()
   const web = await site()
   if (windows) fs.writeFileSync(path.join(unpacked,'resources','app-update.yml'),
-    `provider: generic\nurl: ${web.address}\nupdaterCacheDirName: node-desktop-updater\n`)
+    `provider: github\nowner: blastoinc\nrepo: node-desktop\nprotocol: http\nhost: ${web.address}\nupdaterCacheDirName: node-desktop-updater\n`)
   change(RELEASE_KEY,right.publicKey)
   const old = build('dist/update/old',version,web.address)
   change(new RegExp(`(?<="version": ?")${version.replaceAll('.','\\.')}(?=")`,'g'),newer)
   const next = build('dist/update/new',newer,web.address)
 
-  const folder = `/v${newer}/`
-  web.files.set('/' + feed,Buffer.from(updateFeed(path.dirname(next),newer,feed)))
+  const releases = '/blastoinc/node-desktop/releases', folder = `${releases}/download/v${newer}/`
+  // electron-updater reads the list of releases, asks which one is the latest and then reads the feed in it.
+  web.files.set(releases + '.atom',Buffer.from('<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry>' +
+    `<link rel="alternate" type="text/html" href="http://${web.address}${releases}/tag/v${newer}"/><title>v${newer}</title><content>x</content></entry></feed>`))
+  web.files.set('/api/v3/repos/blastoinc/node-desktop/releases/latest',Buffer.from(JSON.stringify({tag_name:'v' + newer})))
+  web.files.set(folder + feed,fs.readFileSync(path.join(path.dirname(next),feed)))
   web.files.set(folder + path.basename(next),fs.readFileSync(next))
   const sums = Buffer.from(`${sha256(next)}  ${path.basename(next)}\n`)
   web.files.set(folder + 'SHA256SUMS',sums)
@@ -159,6 +165,7 @@ async function main() {
       say(`Updated ${version} to ${newer} after ${name}`)
       await stop()
     }
+    if (web.ids.size !== 1 || !web.ids.has(HEADERS['x-user-staging-id'])) throw Error('A request identified this computer')
   } catch (err) {
     say('Requests: ' + web.asked.join(' '))
     if (!windows) try { execFileSync('journalctl',['--user','--unit','blasto-node.service','--lines','60','--no-pager'],{stdio:'inherit'}) } catch {}

@@ -166,6 +166,9 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      # The download links use names without a version. SHA256SUMS has to cover these copies too.
+      - name: Add the copies for the download links
+        run: node scripts/publish-downloads.js copies release "$(node -p "require('./package.json').version")"
       - name: Write and sign SHA256SUMS
         env:
           LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY }}
@@ -213,5 +216,6 @@ jobs:
           test -f release/SHA256SUMS
           test -f release/SHA256SUMS.asc
           test -f release/blasto-release-key.asc
+          node scripts/publish-downloads.js copies release "${tag#v}"
           (cd release && sha256sum -c SHA256SUMS)
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Blasto Node ${tag#v}" --generate-notes
