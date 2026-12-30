@@ -63,6 +63,18 @@ function millis(value) {
 }
 
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)
+// Windows refuses to replace a file for a moment while another program has it open.
+function replace(from,to) {
+  const started = Date.now()
+  for (;;) {
+    try { return fs.renameSync(from,to) }
+    catch (err) {
+      const busy = process.platform === 'win32' && ['EPERM','EACCES','EBUSY'].includes(err.code)
+      if (!busy || Date.now() - started > 2000) throw err
+      sleep(20)
+    }
+  }
+}
 // Every Blasto app takes this lock, so two apps never overwrite each other's accounts.
 function withLock(file,change) {
   const lock = file + '.lock'
@@ -201,7 +213,7 @@ class SharedAccounts {
     this.writing = true
     try {
       fs.writeFileSync(temporary,payload,{mode:0o600})
-      fs.renameSync(temporary,this.file)
+      replace(temporary,this.file)
       try { fs.chmodSync(this.file,0o600) } catch {}
     } catch (err) {
       try { fs.unlinkSync(temporary) } catch {}
