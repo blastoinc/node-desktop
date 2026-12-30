@@ -24,7 +24,7 @@ The macOS, Windows and Linux apps carry the `blasto-node` worker from Blasto Cor
 - `scripts/bundle-worker.js` downloads Python and three packages from pinned addresses, checks each SHA-256, adds the worker and leaves only compiled files in `build/worker`.
 - CI and signed builds run one job with the worker inside the packaged app.
 
-To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. Choose a commit whose worker no longer sends `machine_hash` when it registers. The copy from commit `c87dc507` still does, so replace it before the next release. The worker updates only with the app, which [updates itself](#automatic-updates).
+To ship a newer worker, check out the Core commit you want and run the command below with Python 3.13. Commit both files with a new app version. Never go back to a commit whose worker sends `machine_hash` when it registers. The current copy does not. The worker updates only with the app, which [updates itself](#automatic-updates).
 
 ```sh
 python3.13 scripts/vendor-worker.py ../core
