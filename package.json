@@ -1,6 +1,6 @@
 {
   "license":"SEE LICENSE IN LICENSE",
-  "name":"node-desktop", "productName":"Blasto Node", "version":"1.0.2",
+  "name":"node-desktop", "productName":"Blasto Node", "version":"1.0.4",
   "description":"Manage AI and compute nodes for Blasto Core",
   "author":"Blasto Inc <support@blasto.dev>", "homepage":"https://blasto.dev",
   "repository":"github:blastoinc/node-desktop", "private":true,
