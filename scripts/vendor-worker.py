@@ -38,6 +38,11 @@ def main(core):
             source.extractall(root, filter="data")
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))
         package = root / PACKAGE
+        # Core's setup.py makes the same module from its web pages. The worker does not start without it.
+        pages = sorted(package.glob("*.js"))
+        if pages:
+            (package / "_pages.py").write_text("".join(
+                f"{page.stem} = {page.read_text(encoding='utf8').split('`')[1]!r}\n" for page in pages), encoding="utf8")
         # Tracebacks name the module without the folder of the computer that compiled it.
         if not compileall.compile_dir(package, quiet=1, legacy=True, stripdir=tmp,
                                       invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH):

@@ -1,9 +1,9 @@
 {
   "version": "0.2.5",
-  "commit": "72c7f340aad7bad3d7cc5ce5daadd1851216e2e3",
+  "commit": "c87dc50778467116e76a53a3cb2b1b23ed568e64",
   "python": "3.13",
   "dependencies": [
     "cryptography>=41"
   ],
-  "sha256": "af9ab9052041f559ec33838b1d31975a4a74e3b288718305cb6691e89980e1f1"
+  "sha256": "b40ea9fa1f4c573644763ebb703d1446f25d453de939182867a5d8203b7e590b"
 }
