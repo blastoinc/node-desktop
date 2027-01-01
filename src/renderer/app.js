@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id)
 const api = window.nodeApp
 let data,t,view,started=false,step=1,noticeTimer,searchId=0,roleReady=false,roleGen=0,accountMenuOpen=false,qrTick
-const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger',billingLocked:'warning'}
+const STATUS_KIND = {connected:'success',starting:'queued',stopped:'neutral',error:'danger'}
 // Until the first state is on screen, any error would leave an empty window. The page says so in both languages,
 // because the catalog comes with that state.
 function startupProblem() {
@@ -206,7 +206,7 @@ function layout() {
     now:wizard,uninstall:data.installed,install:!data.installed,
     appearance:settings,actions:settings || wizard,back:wizard && step>1,next:wizard && (step!==2 || data.registered || data.signedIn),
     save:settings,remove:settings && data.registered,metrics:dash,statusLine:dash || wizard && step===3,
-    license:dash || settings,detectedRole:wizard && step===1 && !!data.detectedRole,
+    detectedRole:wizard && step===1 && !!data.detectedRole,
     connections:dash && data.connections.length > 0,
     jobRunner:!data.profile.localMode,
     reader:view==='docs',chat:view==='help',warning:!data.secure
@@ -260,7 +260,6 @@ function live() {
   feedback('statusLine', line, kind)
   feedback('workerProblem', t[data.problem], 'warning')
   renderConnections()
-  $('licenseCopy').textContent = t[data.license] || t.licenseUnknown
   if (data.detectedRole) feedback('detectedRole', t[data.detectedRole==='model_server'?'roleDetectedModel':'roleDetectedWorker'], 'info')
 }
 function connectionButton(key,title,fn) {
@@ -333,11 +332,6 @@ function update({data:next,view:page,notice:key}) {
     $("enableWorker").checked = next.stack.worker
     $("enableWorker").disabled = !next.stack.worker
   }
-  $("billing").hidden = !next.locked
-  $("freeLimit").hidden = !(next.claimed || next.limited)
-  $("freeLimitCopy").textContent = next.claimed ? next.t.machineClaimed : next.limited ? next.t.freeLimit : ''
-  $("freeSignIn").hidden = !next.claimed
-  $("seePlans").hidden = !(next.claimed || next.limited)
   const locale = next.language!==data?.language
   const changed = next.profile.node_id!==data?.profile.node_id
   data = next
@@ -590,12 +584,7 @@ document.addEventListener('click',event=>{
 })
 api.subscribe(update)
 call('state').then(data=>update({data}))
-click('renew',()=>call('admin'))
-click('openAdmin',()=>call('admin'))
 click('setupChecklist',()=>call('setupChecklist',$('core').value.trim() || data.profile.core || data.lastBlastoUrl))
-click('recheck',()=>call('recheck'))
-click('freeSignIn',()=>call('signIn',profile()))
-click('seePlans',()=>call('seePlans'))
 click('launchStack',async()=>{
   $('launchStack').disabled = true
   notice(t.waiting,'info')

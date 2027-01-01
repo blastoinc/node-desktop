@@ -8,4 +8,4 @@ Customer packages contain compiled output only. `scripts/bundle-app.js` builds t
 
 Only generate icons and check syntax locally. Dependency installation, tests and packaging run on GitHub Actions.
 
-Keep local installation additive to v1. Require Ed25519 authorization before managed execution. Stop on billing suspension, retain customer data and keep credentials in the main process. Follow [self-hosting](docs/self-hosting.md) and keep both locales and frozen guides aligned with formal usted Spanish and no em dashes. Leave tests, installs and packaging to GitHub Actions.
+Keep local installation additive to v1. Blasto Node is free: add no license key, plan, limit or billing check, and call no host that Blasto runs. Send no hardware ID and nothing else that identifies the computer. Downloads and updates come only from GitHub Releases, with the constant update ID in `src/main/updater.js`. Retain customer data and keep credentials in the main process. Follow [self-hosting](docs/self-hosting.md) and keep both locales and frozen guides aligned with formal usted Spanish and no em dashes. Leave tests, installs and packaging to GitHub Actions.

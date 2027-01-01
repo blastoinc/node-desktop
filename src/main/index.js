@@ -14,7 +14,7 @@ const {
 const {Runtime,sample} = require('./node-runtime')
 const {service} = require('./service-installer')
 const {detect,detectRole,probe,defaults} = require('./backend-probe')
-const {adminUrl,setupChecklistUrl,safeExternalUrl} = require('./links')
+const {setupChecklistUrl,safeExternalUrl} = require('./links')
 const {ask,guides} = require('../shared/help')
 const {search} = require('../shared/bm25')
 const menu = require('./menu')
@@ -56,8 +56,6 @@ async function installStack(value) {
   const beside = !!parked || !onScreen.localMode && (!!store.token('worker') || !!owner && !sameCore(c.core,accounts.active()))
   if (c.worker && existing.localMode && existing.core !== c.core && (parked || store.token('worker')))
     throw Error('disconnectFirst')
-  // A refusal of the local Core must not lock the connection on screen.
-  const refused = err=>{ throw beside ? Error(err.message) : err }
   if (onScreen.localMode) foreground.worker.stop()
   if (parked) background.get(parked)?.worker.stop()
   const {client,token} = await stack.install(stackDir,c,async fingerprint=>{
@@ -65,7 +63,7 @@ async function installStack(value) {
     const answer = await dialog.showMessageBox(win,{type:'warning',message:t.trustCA,detail:fingerprint,
       buttons:[t.trustCA,t.cancelTrust],defaultId:1,cancelId:1})
     return answer.response===0
-  }).catch(refused)
+  })
   await shell.openExternal(c.tls?c.core:'http://localhost:8084')
   delete store.data.managedWorker
   if (!c.worker) {
@@ -81,7 +79,7 @@ async function installStack(value) {
   const p = {...existing,role:'worker',node_id:'local',localPort:c.port,core:c.core,workspace,localMode:c.mode,
     providers:['claude','codex','gemini','xai','openai','anthropic',...Object.keys(stack.keys(process.env)).map(k=>k==='AWS_BEARER_TOKEN_BEDROCK'?'bedrock':k.slice(0,-8).toLowerCase())]}
   p.providers = [...new Set(p.providers)]
-  await client.register(token,p).catch(refused)
+  await client.register(token,p)
   if (beside) {
     const key = store.place(p,token,parked)
     publish('dashboard')
@@ -97,14 +95,10 @@ async function installStack(value) {
   publish('dashboard')
   await start(client,p,token)
 }
-let win,store,quitting,licenseKey='licenseUnknown',detectedRole
+let win,store,quitting,detectedRole,updating
 // Selection controls the editor. Each connection owns an independent heartbeat per role.
 function newGroup() {
-  const group = Object.fromEntries(ROLES.map(role=>[role,new Runtime(()=>publish())]))
-  for (const target of Object.values(group)) target.onSuspended = ()=>{
-    for (const sibling of Object.values(group)) if (sibling !== target) sibling.stop()
-  }
-  return group
+  return Object.fromEntries(ROLES.map(role=>[role,new Runtime(()=>publish())]))
 }
 let foreground = newGroup()
 const background = new Map()
@@ -225,7 +219,6 @@ function bring(key) {
 }
 // Puts the connection of this account on screen. The one that was there keeps running in the background.
 function showConnection(account) {
-  licenseKey = 'licenseUnknown'
   delete store.data.openedBeside
   if (anyNodeToken() && nodeCredentialsMatch()) {
     claimConnection()
@@ -365,7 +358,6 @@ function keepManaged(p=store.data.profiles.worker) {
   if (localMode) store.data.managedWorker = {core,localPort,localMode,workspace,providers}
 }
 function retireRuntime() {
-  licenseKey = 'licenseUnknown'
   for (const target of Object.values(foreground)) target.reset()
 }
 function disconnectRole() {
@@ -411,7 +403,7 @@ function startBackground(key,p,token) {
 }
 // Reopening the window leaves a failed role alone. It retries by itself or needs the person, and its jobs may still run.
 function startConnection(connection,mode='start') {
-  const keep = {start:['starting','connected'],reopen:['starting','connected','error','billingLocked'],restart:[]}[mode]
+  const keep = {start:['starting','connected'],reopen:['starting','connected','error'],restart:[]}[mode]
   const group = groupOf(connection)
   for (const p of connection.profiles) {
     const target = group[p.role]
@@ -450,45 +442,16 @@ function state() {
   const connections = publicConnections()
   return {connections,overall:connections.length ? overall(connections.map(({status})=>status)) : status,
     problem:runtime.executor?.problem || '',tools:installedTools(workerPath()),folder:defaultFolder(app.getPath('home'),store.current.core,otherProfiles()),stack:stack.config({mode:process.env.BLASTO_WORKER_MODE === 'docker'?'docker':'host'}),
-    locked:!!runtime.billing,language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
-    claimed:runtime.free?.code === 'machine_already_claimed',limited:runtime.free?.code === 'FREE_PREMIUM_LIMIT',
-    canUpgrade:!!runtime.free,license:runtime.billing ? 'licensePaused' : licenseKey,detectedRole,
-    registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
+    language,theme_preference,theme:appearance(),auto,installed,status,metrics,last,profile:store.current,
+    detectedRole,registered:!!store.token(),secure:!!store.secure,t:catalogs[language],version:app.getVersion(),
     // A registered role stays reachable without an account, so the role buttons remain on screen.
     signedIn:signed,login:!signed && !anyNodeToken() || addingAccount,loginError,addingAccount,lastBlastoUrl:lastBlastoUrl || '',
     accounts:shared.accounts,activeAccount:shared.active,otherApp:!!current && !nodeCredential(current),qr:publicQr()}
 }
-async function refreshLicense() {
-  const runtime = selected()
-  const token = store.token()
-  if (runtime.billing) { licenseKey = 'licensePaused'; return }
-  const {core} = store.current
-  if (!token || !core) { licenseKey = 'licenseUnknown'; return }
-  // An answer that arrives after an account change belongs to the previous account.
-  const current = () => store.token() === token && store.current.core === core
-  try {
-    const result = await coreFor(core).licenseStatus(token)
-    if (!current()) return
-    if (!result) licenseKey = 'licenseUnknown'
-    else if (result.code === 'LICENSE_SUSPENDED' || result.status === 'suspended_unpaid') {
-      licenseKey = 'licensePaused'
-      runtime.lock(Object.assign(Error('billingLocked'),{
-        code:'LICENSE_SUSPENDED',base:core,renewUrl:result.renewUrl
-      }))
-    }
-    else if (result.valid === false) licenseKey = 'licensePaused'
-    else if (result.valid === true || result.status === 'active' || result.status === 'grace') licenseKey = 'licenseActive'
-    else licenseKey = 'licenseUnknown'
-  } catch (err) {
-    if (!current()) return
-    if (err.code === 'LICENSE_SUSPENDED') runtime.lock(err)
-    licenseKey = runtime.billing ? 'licensePaused' : 'licenseUnknown'
-  }
-}
 function publish(view,notice) {
   if (!win || win.isDestroyed()) return
   const data = state()
-  tray(data.t,data.overall,open,command,()=>app.quit())
+  tray(data.t,data.overall,open,command,checkForUpdates,()=>app.quit())
   send({data,view,notice})
 }
 function open(view) {
@@ -541,19 +504,13 @@ async function register(p,credential,kind) {
     kind === 'node' ? credential.trim() : await mint(client,credential.trim(),p.role)
   const resume = selected().status !== 'stopped'
   if (token) {
-    try { await client.register(token,{...p,...await sample(p)}) }
-    catch (err) {
-      if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') err.profile = p
-      throw err
-    }
+    await client.register(token,{...p,...await sample(p)})
   }
-  selected().free = null
   store.update(p,token)
   store.data.nodeAccountId = token ? owner : store.data.nodeAccountId
   if (token) delete store.data.lastOwner
   store.save()
   if (resume && token) start(client,p,token)
-  await refreshLicense()
   publish(kind === 'save' ? 'settings':'finish','saved')
 }
 async function execute(action,value) {
@@ -563,49 +520,9 @@ async function execute(action,value) {
   const client = p.core ? coreFor(p.core) : null
   switch (action) {
     case 'stack': return installStack({...value,mode:stack.config().mode})
-    case 'admin':
-      if (!p.core) throw Error('url')
-      return shell.openExternal(adminUrl(p.core))
     case 'setupChecklist':
       if (!(value || p.core || store.data.lastBlastoUrl)) throw Error('url')
       return shell.openExternal(setupChecklistUrl(value || p.core || store.data.lastBlastoUrl))
-    case 'seePlans': {
-      if (runtime.free?.upgradeUrl) return shell.openExternal(runtime.free.upgradeUrl)
-      const target = runtime.free?.base || p.core || store.data.lastBlastoUrl
-      if (!target) throw Error('url')
-      return shell.openExternal(normalizeBlastoUrl(target))
-    }
-    case 'signIn': {
-      const attempted = value ? validate(value) : (runtime.free?.profile || p)
-      if (token) {
-        keepManaged()
-        runtime.stop()
-        runtime.metrics = runtime.last = undefined
-        store.update({...p,localMode:undefined,node_id:'node-'+require('node:crypto').randomUUID()},null)
-      }
-      const recovery = token ? {...attempted,localMode:undefined,node_id:store.current.node_id} : attempted
-      runtime.free = null
-      stopQr()
-      await shell.openExternal(auth.begin(recovery))
-      publish('setup')
-      return
-    }
-    case 'recheck': {
-      const locked = runtime.billing
-      if (!locked) return
-      if (locked.base === p.core && token && client) {
-        await start(client,p,token)
-        await refreshLicense()
-        return
-      }
-      await coreFor(locked.base).discover()
-      if (runtime.billing === locked) {
-        runtime.billing = null
-        runtime.stop()
-      }
-      await refreshLicense()
-      return
-    }
     case 'theme':
       if (!PREFERENCES.includes(value)) throw Error('invalid')
       store.data.theme_preference = value
@@ -614,7 +531,7 @@ async function execute(action,value) {
     case 'language':
       if (!['en','es'].includes(value)) throw Error()
       store.data.language = value
-      menu(catalogs[value],open)
+      menu(catalogs[value],open,checkForUpdates)
       break
     case 'select':
       auth.pending = null
@@ -786,7 +703,6 @@ async function execute(action,value) {
       p.enabled = true
       store.pause('',false)
       start(client,p,token)
-      await refreshLicense()
       return
     case 'stop': runtime.stop(); return
     case 'startAll':
@@ -799,7 +715,6 @@ async function execute(action,value) {
         store.pause(connection.key,false)
         startConnection(connection,action === 'restartAll' ? 'restart' : reopen ? 'reopen' : 'start')
       }
-      await refreshLicense()
       return
     }
     case 'stopAll':
@@ -818,7 +733,6 @@ async function execute(action,value) {
         store.data.openedBeside = nodeAccountId()
         store.save()
       }
-      await refreshLicense()
       publish('dashboard')
       return
     }
@@ -866,34 +780,14 @@ async function execute(action,value) {
   store.save()
   publish(undefined,'saved')
 }
-// Shows the billing, account recovery or upgrade controls that belong to a refused registration.
-function holdFailure(err) {
-  if (err.code === 'LICENSE_SUSPENDED') selected().lock(err)
-  if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
-    selected().hold(err)
-    publish()
-    return true
-  }
-}
 function noteFailure(err) {
-  if (holdFailure(err)) return
   loginError = true
   publish(undefined,Object.hasOwn(catalogs.en,err.message) ? err.message : 'failed')
 }
 // Work that starts by itself waits its turn. A person's action answers "busy" instead.
 async function command(action,value,wait=false) {
-  try {
-    return await dispatch(action,value,wait)
-  } catch (err) {
-    holdFailure(err)
-    throw err
-  }
-}
-async function dispatch(action,value,wait) {
   switch (action) {
-    case 'state':
-      await refreshLicense()
-      return state()
+    case 'state': return state()
     case 'folder': return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]
     case 'test': {
       try {
@@ -947,17 +841,26 @@ function receive(link) {
   if (result.error) { loginError = true; publish(undefined,'failed'); return }
   command('callback',result,true).catch(()=>{ loginError = true; publish(undefined,'failed') })
 }
+// Answers 'restarting' or 'later', or the message for a person who asked when nothing can be installed now.
 async function installUpdate(atLogin) {
+  if (updating) return 'updateBusy'
+  updating = true
+  try { return await findUpdate(atLogin) } finally { updating = false }
+}
+async function findUpdate(atLogin) {
   const how = app.isPackaged && await updates.method()
-  if (!how) return false
+  if (!how) return 'updateManual'
   // Nobody is there to answer the system's question for an administrator, so this update waits for an open window.
   if (atLogin && how.admin) {
     win.once('show',()=>{ installUpdate(false).catch(()=>{}) })
-    return false
+    return 'later'
   }
   const updater = new (require('electron-updater')[how.updater])()
-  const update = await updates.download(updater,how,autoUpdater,{get:url=>net.fetch(url)})
-  if (!update) return false
+  let update
+  // Without cookies GitHub cannot recognize this computer.
+  try { update = await updates.download(updater,how,autoUpdater,{get:url=>net.fetch(url,{credentials:'omit'})}) }
+  catch { return 'updateFailed' }
+  if (!update) return 'updateNone'
   const {version,file} = update
   if (!atLogin) {
     const t = catalogs[store.data.language]
@@ -965,20 +868,32 @@ async function installUpdate(atLogin) {
       detail:how.admin ? t.updateAdminDetail : t.updateDetail,buttons:[t.updateNow,t.updateLater],defaultId:0,cancelId:1})
     if (response) {
       updates.later(app,how,file)
-      return false
+      return 'later'
     }
   }
   const running = publicConnections().some(({status})=>status !== 'stopped')
   // Someone started a connection during the download. The update waits until the app quits.
   if (atLogin && running) {
     updates.later(app,how,file)
-    return false
+    return 'later'
   }
   const next = {version,hidden:atLogin}
-  if (how.file) return updates.restart(app,store,how,file,next)
+  if (how.file) return await updates.restart(app,store,how,file,next) ? 'restarting' : 'updateFailed'
   autoUpdater.once('before-quit-for-update',()=>{ quitting = true })
   updates.install(updater,store,next,()=>{ app.relaunch(); app.quit() })
-  return true
+  return 'restarting'
+}
+// Someone chose Check for updates in the menu or the tray, so every outcome gets an answer.
+async function checkForUpdates() {
+  open()
+  publish(undefined,'updateChecking')
+  const result = await installUpdate(false).catch(()=>'updateFailed')
+  const t = catalogs[store.data.language]
+  if (!t[result]) return
+  const download = result === 'updateManual' || result === 'updateFailed'
+  const {response} = await dialog.showMessageBox({message:t[result].replace('{version}',app.getVersion()),
+    buttons:download ? [t.openDownloads,t.close] : [t.close],defaultId:0,cancelId:download ? 1 : 0})
+  if (download && !response) await shell.openExternal(updates.DOWNLOADS)
 }
 async function ready() {
   const language = app.getLocale().startsWith('es') ? 'es':'en'
@@ -1021,7 +936,7 @@ async function ready() {
       return {error:key,code:/^\d{3}$/.test(err.message) ? err.message : ''}
     }
   })
-  menu(catalogs[store.data.language],open)
+  menu(catalogs[store.data.language],open,checkForUpdates)
   await win.loadURL(page)
   publish()
   if (process.argv.includes('--local-stack')) {
@@ -1031,7 +946,7 @@ async function ready() {
   }
   // At login the update comes first, so it cannot interrupt a job. A person who opens the app is asked, so nothing waits.
   if (!atLogin) await startServices('open')
-  if (!last.failed && await installUpdate(atLogin)) return
+  if (!last.failed && await installUpdate(atLogin) === 'restarting') return
   if (atLogin) await startServices('open')
 }
 async function syncShared() {

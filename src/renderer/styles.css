@@ -181,8 +181,6 @@ article p{color:var(--blasto-ink)}
 #localStack summary,#modeOptions summary{cursor:pointer;font-weight:600}
 #modeOptions[open]{padding-bottom:12px}
 #localStack label{display:block;margin:12px 0}
-#billing,#freeLimit{border:2px solid var(--blasto-warning);background:var(--blasto-warning-bg)}
-#billing p,#freeLimit p{color:var(--blasto-warning-text)}
 #hero{background:var(--blasto-hero-gradient)}
 .brand-bar{height:4px;border-radius:var(--blasto-radius-pill);background:var(--blasto-gradient-brand);margin:0 0 8px}
 .login-screen{min-height:100vh;display:grid;place-items:center;padding:96px 20px 40px}

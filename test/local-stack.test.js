@@ -70,7 +70,7 @@ test('current keys win over aliases regardless of order and invalid credentials 
 test('Core and application services match the local Compose contract',()=>{
   const {services} = manifest(config({tls:true},{}))
   assert.deepEqual(services.core.ports,['127.0.0.1:8765:8765'])
-  assert.equal(services.core.image,'blastoinc/core:${BLASTO_TAG:-latest}')
+  assert.equal(services.core.image,'ghcr.io/blastoinc/core:${BLASTO_TAG:-latest}')
   const env = services.core.environment
   assert.equal(env.BLASTO_LOCAL_MODE,'true')
   const auth = JSON.parse(fs.readFileSync(path.join(__dirname,'../spec/service.blastospec'),'utf8')).localStack.authorization
@@ -80,15 +80,17 @@ test('Core and application services match the local Compose contract',()=>{
   assert.equal(env.FOREMAN_SECRET_KEY,env.CORE_SECRET_KEY)
   assert.equal(env.FOREMAN_NODE_TOKEN,env.BLASTO_NODE_TOKEN)
   assert.equal(env.FOREMAN_API_TOKEN,env.CORE_API_TOKEN)
-  for (const key of ['LICENSE_ED25519_PUBLIC_KEY','ADMIN_PUBLIC_URL'])
-    assert.ok(env[key].includes(key))
-  for (const [i,name] of ['admin','bots','pulse','command-center','vibe'].entries()) {
+  // The stack needs no license and no Blasto Admin. Core still names the owner of its data with this one setting.
+  assert.equal(env.LICENSE_TENANT_ID,'${LICENSE_TENANT_ID:-}')
+  assert.deepEqual(JSON.stringify(manifest(config({tls:true},{}))).match(/\w*(?:LICENSE|ADMIN|DOCKERHUB)\w*/g),
+    ['LICENSE_TENANT_ID','LICENSE_TENANT_ID'])
+  assert.equal(services.admin,undefined)
+  for (const [i,name] of ['bots','pulse','command-center','vibe'].entries()) {
     const app = services[name]
-    assert.equal(app.image,'blastoinc/'+name+':${BLASTO_TAG:-latest}')
-    assert.deepEqual(app.ports,['127.0.0.1:'+(8081+i)+':8080'])
+    assert.equal(app.image,'ghcr.io/blastoinc/'+name+':${BLASTO_TAG:-latest}')
+    assert.deepEqual(app.ports,['127.0.0.1:'+(8082+i)+':8080'])
     assert.equal(app.environment.CORE_URL,'http://core:8765')
     assert.equal(app.environment.CORE_PUBLIC_URL,'https://core.localhost')
-    assert.equal(app.environment.ADMIN_PUBLIC_URL,env.ADMIN_PUBLIC_URL)
   }
   assert.deepEqual(services.caddy.profiles,['local-https','public'])
   assert.ok(caddyfile().includes('reverse_proxy /api/* core:8765'))
@@ -97,7 +99,7 @@ test('Core and application services match the local Compose contract',()=>{
 
 test('local workers share the Core command and token',()=>{
   const {worker} = manifest(config({mode:'docker'},{})).services
-  assert.equal(worker.image,'blastoinc/core-worker:${BLASTO_TAG:-latest}')
+  assert.equal(worker.image,'ghcr.io/blastoinc/core-worker:${BLASTO_TAG:-latest}')
   assert.deepEqual(worker.profiles,['worker'])
   assert.equal(worker.network_mode,'service:core')
   assert.deepEqual(worker.command,['worker','--control-plane','http://127.0.0.1:8765','--node-id','local','--execute'])
@@ -117,24 +119,17 @@ test('a successful heartbeat starts execution without a grant',async t=>{
   assert.equal(runtime.status,'connected')
 })
 
-test('suspension takes priority over health and stops execution until retry',async t=>{
-  const detail = {code:'LICENSE_SUSPENDED',status:'suspended_unpaid',renewUrl:'https://billing.example/pay'}
-  const client = new CoreClient('http://localhost',async url=>url.endsWith('/health') ?
-    Response.json({}) : Response.json(detail,{status:402}))
-  await assert.rejects(client.discover(),{code:detail.code,renewUrl:detail.renewUrl})
+test('an older Core that answers 402 is an error like any other, and the node keeps trying',async t=>{
+  const client = new CoreClient('http://localhost',async()=>
+    Response.json({code:'LICENSE_SUSPENDED',status:'suspended_unpaid',renewUrl:'https://billing.example/pay'},{status:402}))
+  await assert.rejects(client.discover(),{message:'402'})
   const runtime = new Runtime(()=>{},async()=>({}))
   t.after(()=>runtime.stop())
   let stopped = false
   await runtime.start(client,{role:'worker',node_id:'n'},'secret',{start:assert.fail,stop(){stopped=true}})
   assert.ok(stopped)
-  assert.equal(runtime.status,'billingLocked')
-  assert.equal(runtime.timer,undefined)
-  assert.equal(runtime.billing.renewUrl,detail.renewUrl)
-  delete detail.status
-  detail.renewUrl='javascript:alert(1)'
-  await assert.rejects(client.me('secret'),err=>err.code===detail.code && !err.renewUrl)
-  await runtime.start({heartbeat:async()=>({})},{role:'worker'},'secret')
-  assert.equal(runtime.billing,null)
+  assert.equal(runtime.status,'error')
+  assert.ok(runtime.timer)
 })
 
 test('the installed worker token can be read back after an account change',t=>{

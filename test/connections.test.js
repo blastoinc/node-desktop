@@ -46,7 +46,6 @@ test('the tray names what needs attention first',()=>{
   assert.equal(overall([]),'stopped')
   assert.equal(overall(['stopped','connected']),'connected')
   assert.equal(overall(['connected','starting','error']),'error')
-  assert.equal(overall(['error','billingLocked']),'billingLocked')
 })
 test('a connection without an owner goes with an account of the same Core only',()=>{
   const account = {id:'x',coreUrl:'https://Core.example.org/',email:'ana@example.org'}

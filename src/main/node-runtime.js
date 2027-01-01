@@ -13,19 +13,6 @@ class Runtime {
     this.status = 'stopped'
     this.generation = 0
   }
-  lock(error) {
-    this.onSuspended?.()
-    this.billing = error
-    this.stop()
-    this.status = "billingLocked"
-    this.push()
-  }
-  hold(error) {
-    this.free = error
-    this.stop()
-    this.status = 'error'
-    this.push()
-  }
   stop() {
     this.executor?.stop()
     this.executor = null
@@ -34,10 +21,9 @@ class Runtime {
     this.status = 'stopped'
     this.push()
   }
-  // Clears what the last account left behind, so its paused license or limit never shows for the next one.
+  // Clears what the last account left behind, so it never shows for the next one.
   reset() {
     this.metrics = this.last = undefined
-    this.billing = this.free = null
     this.stop()
   }
   start(client,p,token,executor) {
@@ -64,8 +50,6 @@ class Runtime {
         delay = Math.min(delay,Math.max(1000,(Number(result.ttl)||60)*333))
         await executor?.start()
         if (generation !== this.generation) return
-        this.billing = null
-        this.free = null
         this.last = Date.now()
         this.status = 'connected'
         this.push()
@@ -74,14 +58,6 @@ class Runtime {
         const refused = ['401','403'].includes(err.message)
         // A worker that renews its own leases finishes its jobs while Core is out of reach.
         if (refused || !executor?.standalone) executor?.stop()
-        if (err.code === "LICENSE_SUSPENDED") {
-          this.lock(err)
-          return
-        }
-        if (err.code === 'machine_already_claimed' || err.code === 'FREE_PREMIUM_LIMIT') {
-          this.hold(err)
-          return
-        }
         this.status = 'error'
         this.push()
         if (refused) return
