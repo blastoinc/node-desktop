@@ -16,6 +16,7 @@
   "localStackGuide":"Adds no catalog keys. The frozen guides describe only the parts of the local stack that the app sets up, in English and Spanish.",
   "nodeTypes":"Use changeMode and switchHint to explain concurrent roles. Display each registered type with its localized status in the picker and connection list.",
   "updatePrompt":"updateReady with {version}, updateDetail, updateNow and updateLater fill the native message that asks before a restart. updateAdminDetail replaces updateDetail where the system asks for an administrator. The service-security guide describes updates in both languages. An update at login shows no message.",
+  "startOnOpen":"Adds no catalog keys. In both languages, the account-connection guide says that a pause ends when the app starts again. The service-security guide says that every start of the app starts every connection, also paused ones, and that opening the app again while only its window is closed starts stopped connections and leaves paused ones paused.",
   "keyParity":true,
   "placeholderParity":true,
   "spanishCopy":"Use plain, neutral Latin American Spanish with formal usted throughout. Do not use em dashes.",
