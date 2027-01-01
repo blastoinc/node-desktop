@@ -192,18 +192,28 @@ test('two Vibes run side by side, each with its own folder, token and worker',{s
   assert.equal(read(first,'events'),'started\n')
   assert.equal(row(await app.state(),b).status,'stopped')
 
-  // After a restart at login, the paused one stays paused and the other one comes back.
+  // Opening a closed window starts what stopped, but not the one that was paused meanwhile. An open window changes nothing.
+  await app.ask('tray','Stop')
+  await until(()=>read(first,'events') === 'started\nstopped\n','the tray stops the worker')
+  await app.ask('reopen')
+  await wait(500)
+  assert.equal(row(await app.state(),a).status,'stopped')
+  await app.ask('close')
+  await app.ask('reopen')
+  await until(()=>read(first,'events') === 'started\nstopped\nstarted\n','the worker returns with the window')
+  assert.equal(row(await app.state(),b).status,'stopped')
+
+  // Opening the app starts every connection, also the paused one.
   const ended = app.exited()
   app.child.send({action:'quit'})
   await ended
-  await until(()=>read(first,'events') === 'started\nstopped\n','quitting stops the worker')
-  app = await desktop(home,['--background'])
-  await until(()=>read(first,'events') === 'started\nstopped\nstarted\n','the worker returns at login')
+  await until(()=>read(first,'events') === 'started\nstopped\nstarted\nstopped\n','quitting stops the worker')
+  app = await desktop(home)
+  await until(()=>read(first,'events') === 'started\nstopped\nstarted\nstopped\nstarted\n','the worker returns when the app opens')
+  await until(()=>read(second,'events') === 'started\nstopped\nstarted\n','the paused worker starts too')
   state = await app.state()
-  assert.deepEqual([row(state,a).status,row(state,b).status],['connected','stopped'])
+  assert.deepEqual([a,b].map(place=>[row(state,place).status,row(state,place).paused]),[['connected',false],['connected',false]])
   assert.deepEqual([a.nodes.size,b.nodes.size],[1,1])
-  await app.call('startConnection',row(state,b).key)
-  await until(()=>read(second,'events') === 'started\nstopped\nstarted\n','the paused worker starts')
 
   // Removing one keeps its folder and the other connection.
   await app.call('removeConnection',row(state,b).key)

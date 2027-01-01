@@ -16,21 +16,23 @@ const app = Object.assign(new EventEmitter(),{
   getPath:name=>name === 'home' ? home : path.join(home,'settings'),
   setAsDefaultProtocolClient() {},whenReady:async()=>{},quit() { app.emit('before-quit'); process.exit() }
 })
-let handler,trayMenu,page
+let handler,trayMenu,page,win
 class BrowserWindow extends EventEmitter {
   constructor() {
     super()
+    win = this
     page = {url:pathToFileURL(paths.page).href}
     this.webContents = Object.assign(new EventEmitter(),{mainFrame:page,send() {},setWindowOpenHandler() {},
       session:{setPermissionRequestHandler() {}}})
   }
-  async loadURL() { process.send({ready:true}) }
+  async loadURL() { this.emit('ready-to-show'); process.send({ready:true}) }
   isDestroyed() { return false }
   isMinimized() { return false }
   setBackgroundColor() {}
-  show() {}
+  isVisible() { return !!this.visible }
+  show() { this.visible = true }
   focus() {}
-  hide() {}
+  hide() { this.visible = false }
 }
 const autoUpdater = new EventEmitter()
 const updater = Object.assign(new EventEmitter(),{
@@ -55,6 +57,11 @@ Module._load = function(name,...rest) {
 }
 process.on('message',async({id,action,value})=>{
   if (action === 'quit') return app.quit()
+  if (action === 'close' || action === 'reopen') {
+    if (action === 'close') win.emit('close',{preventDefault() {}})
+    else app.emit('second-instance',{},[])
+    return process.send({id})
+  }
   if (action === 'tray') {
     trayMenu.find(({label})=>label === value).click()
     return process.send({id})
