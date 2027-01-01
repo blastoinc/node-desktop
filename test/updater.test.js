@@ -68,15 +68,15 @@ test('no answer, an unfinished download and an invalid signature are failures, n
   })
   await assert.rejects(download(updater,mac,native,null,{...limits,download:5000}),/Code signature/)
 })
-test('the new version learns once what to start again',()=>{
+test('the new version learns once whether to hide its window',()=>{
   const {updater} = fake()
   const store = settings()
-  install(updater,store,{version:'2.0.0',start:true,hidden:true},()=>assert.fail('restarted'),5000)
+  install(updater,store,{version:'2.0.0',hidden:true},()=>assert.fail('restarted'),5000)
   assert.equal(updater.quits,1)
-  assert.deepEqual(store.saved.at(-1).update,{version:'2.0.0',start:true,hidden:true})
-  assert.deepEqual(resume(store,'2.0.0'),{start:true,hidden:true,failed:false})
+  assert.deepEqual(store.saved.at(-1).update,{version:'2.0.0',hidden:true})
+  assert.deepEqual(resume(store,'2.0.0'),{hidden:true,failed:false})
   assert.equal(store.saved.at(-1).update,undefined)
-  assert.deepEqual(resume(store,'2.0.0'),{start:false,hidden:false,failed:false})
+  assert.deepEqual(resume(store,'2.0.0'),{hidden:false,failed:false})
 })
 test('a failed install starts the current version once more, which then leaves the update alone',async()=>{
   for (const fails of [updater=>updater.emit('error',Error('read-only')),()=>{}]) {
@@ -84,12 +84,12 @@ test('a failed install starts the current version once more, which then leaves t
     updater.on('error',()=>{})
     const store = settings()
     let restarts = 0
-    install(updater,store,{version:'2.0.0',start:true,hidden:true},()=>{ restarts++ },40)
+    install(updater,store,{version:'2.0.0',hidden:true},()=>{ restarts++ },40)
     fails(updater)
     // The timer of the install does not keep the app open by itself.
     await wait(120)
     assert.equal(restarts,1)
-    assert.deepEqual(resume(store,'1.0.0'),{start:true,hidden:true,failed:true})
+    assert.deepEqual(resume(store,'1.0.0'),{hidden:true,failed:true})
   }
 })
 
@@ -179,7 +179,7 @@ function system({refuse = false,unit = false} = {}) {
   const query = async(command,args)=>{ calls.push([path.basename(command),...args].join(' ')); if (refuse) throw Error('126') }
   return {app,calls,tools:{start,query,unit:async()=>unit}}
 }
-const update = {version:'2.0.0',start:true,hidden:true}
+const update = {version:'2.0.0',hidden:true}
 test('Windows and Linux restart into the new version, and a refused install changes nothing',async()=>{
   const appImage = {updater:'AppImageUpdater',file:'x86_64.AppImage',appImage:'/home/a/Blasto.AppImage'}
   const deb = {updater:'DebUpdater',file:'amd64.deb',admin:true}

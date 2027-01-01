@@ -401,11 +401,13 @@ function groupOf({key,active}) {
 function startBackground(key,p,token) {
   return start(coreFor(p.core),p,token,groupOf({key})[p.role])
 }
-function startConnection(connection,restart=false) {
+// Reopening the window leaves a failed role alone. It retries by itself or needs the person, and its jobs may still run.
+function startConnection(connection,mode='start') {
+  const keep = {start:['starting','connected'],reopen:['starting','connected','error'],restart:[]}[mode]
   const group = groupOf(connection)
   for (const p of connection.profiles) {
     const target = group[p.role]
-    if (p.enabled === false || !restart && ['starting','connected'].includes(target.status)) continue
+    if (p.enabled === false || keep.includes(target.status)) continue
     const token = store.connectionToken(connection,p.role)
     if (token) start(coreFor(p.core),p,token,target)
   }
@@ -705,12 +707,13 @@ async function execute(action,value) {
     case 'stop': runtime.stop(); return
     case 'startAll':
     case 'restartAll': {
-      // A connection the person paused stays paused, unless they start everything.
-      const all = store.connections().filter(({paused})=>value !== 'login' && action === 'startAll' || !paused)
-      if (!all.length && value !== 'login') throw Error('needsToken')
+      // Start and opening the app include paused connections. Restart and reopening the window leave them paused.
+      const reopen = value === 'reopen'
+      const all = store.connections().filter(({paused})=>action === 'startAll' && !reopen || !paused)
+      if (!all.length && !reopen && value !== 'open') throw Error('needsToken')
       for (const connection of all) {
         store.pause(connection.key,false)
-        startConnection(connection,action === 'restartAll')
+        startConnection(connection,action === 'restartAll' ? 'restart' : reopen ? 'reopen' : 'start')
       }
       return
     }
@@ -819,6 +822,15 @@ async function command(action,value,wait=false) {
   }
   return turns[wait ? 'next' : 'now'](()=>execute(action,value))
 }
+// Opening the app starts every connection. Opening it again from a closed window brings back the ones that stopped.
+function startServices(value) {
+  return command('startAll',value,true).catch(noteFailure)
+}
+function reopen() {
+  const closed = win && !win.isVisible()
+  open()
+  if (closed) startServices('reopen')
+}
 function receive(link) {
   const result = auth.consume(link)
   if (!result) return
@@ -865,7 +877,7 @@ async function findUpdate(atLogin) {
     updates.later(app,how,file)
     return 'later'
   }
-  const next = {version,start:atLogin || running,hidden:atLogin}
+  const next = {version,hidden:atLogin}
   if (how.file) return await updates.restart(app,store,how,file,next) ? 'restarting' : 'updateFailed'
   autoUpdater.once('before-quit-for-update',()=>{ quitting = true })
   updates.install(updater,store,next,()=>{ app.relaunch(); app.quit() })
@@ -929,11 +941,13 @@ async function ready() {
   publish()
   if (process.argv.includes('--local-stack')) {
     await command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
+    await startServices('open')
     return
   }
-  // At login nothing runs yet, so an update cannot interrupt a job.
+  // At login the update comes first, so it cannot interrupt a job. A person who opens the app is asked, so nothing waits.
+  if (!atLogin) await startServices('open')
   if (!last.failed && await installUpdate(atLogin) === 'restarting') return
-  if (atLogin || last.start) await command('startAll','login',true)
+  if (atLogin) await startServices('open')
 }
 async function syncShared() {
   if (!accounts || syncQueued) return
@@ -960,7 +974,7 @@ async function syncShared() {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('before-quit',()=>{ quitting = true; stopAll() })
-  app.on('activate',()=>open())
+  app.on('activate',reopen)
   app.on('open-url',(event,url)=>{event.preventDefault(); receive(url)})
   app.on('second-instance',(_,args)=>{
     if (args.includes('--background')) return
@@ -969,8 +983,10 @@ else {
       command('stack',{},true).catch(()=>publish(undefined,'stackFailed'))
       return
     }
+    const link = args.find(arg=>arg.startsWith('blasto-node:'))
+    if (!link) return reopen()
     open()
-    receive(args.find(arg=>arg.startsWith('blasto-node:')))
+    receive(link)
   })
   app.whenReady().then(ready)
 }

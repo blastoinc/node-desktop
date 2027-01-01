@@ -181,14 +181,14 @@ function later(app,how,file,start = spawn) {
 }
 /**
  * Reads what the last install left behind. The new version opens without the arguments of the old one, so this tells it
- * whether to start the connections and hide its window. After a failed install the current version skips the update once,
+ * whether to hide its window. After a failed install the current version skips the update once,
  * so it cannot loop.
  */
 function resume(store,current) {
   const {update} = store.data
-  if (!update) return {start:false,hidden:false,failed:false}
+  if (!update) return {hidden:false,failed:false}
   delete store.data.update
   store.save()
-  return {start:!!update.start,hidden:!!update.hidden,failed:update.version !== current}
+  return {hidden:!!update.hidden,failed:update.version !== current}
 }
 module.exports = {method,download,install,restart,later,resume,WINDOWS_ID,DOWNLOADS,HEADERS}
