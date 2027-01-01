@@ -1,6 +1,6 @@
 {
   "license":"MIT",
-  "name":"node-desktop", "productName":"Blasto Node", "version":"1.0.4",
+  "name":"node-desktop", "productName":"Blasto Node", "version":"1.0.5",
   "description":"Manage AI and compute nodes for Blasto Core",
   "author":"Blasto Inc <support@blasto.dev>", "homepage":"https://blasto.dev",
   "repository":"github:blastoinc/node-desktop", "private":true,
